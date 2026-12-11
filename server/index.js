@@ -1,0 +1,569 @@
+import express from 'express';
+import cors from 'cors';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { readDb, resetDb, writeDb } from './db.js';
+import { CROP_CATALOG } from './seedData.js';
+import { GoogleGenAI } from '@google/genai';
+import { analyzeMultilingualTurn } from './multilingualVoice.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load root .env automatically without external dependencies
+function loadRootEnv() {
+  const envPath = path.join(__dirname, '..', '.env');
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+    if (key && !process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+loadRootEnv();
+
+function hasRealKey(val) {
+  return Boolean(
+    val &&
+      !val.startsWith('your_') &&
+      !val.includes('your_key_') &&
+      !val.includes('your_gemini_') &&
+      !val.includes('your_razorpay_')
+  );
+}
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+// Health check
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'panta-setu-api',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// Bootstrap all client state from persistent DB
+app.get('/api/bootstrap', (_req, res) => {
+  const db = readDb();
+  res.json({
+    farmerCrops: db.farmerCrops,
+    marketplaceSupply: db.marketplaceSupply,
+    orders: db.orders,
+    deliveries: db.deliveries,
+    inventory: db.inventory,
+    adminUsers: db.adminUsers,
+  });
+});
+
+// Auth: Send & Verify OTP
+app.post('/api/auth/send-otp', (req, res) => {
+  const { phone } = req.body || {};
+  const cleanPhone = String(phone || '98765 43210').trim();
+  const db = readDb();
+  // Keep deterministic demo OTP 284716 so the UI demo flow always works smoothly
+  const otpCode = '284716';
+  db.otpSessions = db.otpSessions || {};
+  db.otpSessions[cleanPhone] = {
+    otp: otpCode,
+    createdAt: Date.now(),
+    verified: false,
+  };
+  writeDb(db);
+  res.json({
+    ok: true,
+    phone: cleanPhone,
+    demoOtp: otpCode,
+    message: `OTP sent to +91 ${cleanPhone}`,
+  });
+});
+
+app.post('/api/auth/verify-otp', (req, res) => {
+  const { phone, otp } = req.body || {};
+  const cleanPhone = String(phone || '98765 43210').trim();
+  const db = readDb();
+  const session = db.otpSessions?.[cleanPhone];
+  const valid = String(otp || '').trim() === (session?.otp || '284716');
+  if (!valid) {
+    return res.status(400).json({ ok: false, error: 'Invalid OTP code. Try 284716.' });
+  }
+  if (session) {
+    session.verified = true;
+    writeDb(db);
+  }
+  res.json({
+    ok: true,
+    token: `ps_token_${Buffer.from(cleanPhone).toString('base64')}`,
+    phone: cleanPhone,
+  });
+});
+
+// Farmer Crops CRUD
+app.get('/api/crops', (_req, res) => {
+  const db = readDb();
+  res.json(db.farmerCrops);
+});
+
+app.post('/api/crops', (req, res) => {
+  const body = req.body || {};
+  const cat = CROP_CATALOG.find((c) => c.id === body.cropId) || CROP_CATALOG[0];
+  const db = readDb();
+  const newCrop = {
+    id: `crop-${Date.now()}`,
+    cropId: cat.id,
+    name: body.name || cat.name,
+    teName: body.teName || cat.teName,
+    emoji: body.emoji || cat.emoji,
+    category: body.category || cat.category,
+    quantity: Number(body.quantity) || 500,
+    unit: body.unit || 'kg',
+    price: Number(body.price) || cat.avgPrice,
+    location: body.location || 'Vijayawada',
+    harvestDate: body.harvestDate || '12 Nov 2026',
+    farmerName: body.farmerName || 'Ramesh Garu',
+    distanceKm: 10,
+    status: 'Active',
+    grade: body.grade || 'Grade A',
+  };
+  db.farmerCrops.unshift(newCrop);
+  writeDb(db);
+  res.status(201).json(newCrop);
+});
+
+app.patch('/api/crops/:id', (req, res) => {
+  const { id } = req.params;
+  const patch = req.body || {};
+  const db = readDb();
+  const idx = db.farmerCrops.findIndex((c) => c.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'Crop not found' });
+  db.farmerCrops[idx] = { ...db.farmerCrops[idx], ...patch };
+  writeDb(db);
+  res.json(db.farmerCrops[idx]);
+});
+
+app.delete('/api/crops/:id', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  db.farmerCrops = db.farmerCrops.filter((c) => c.id !== id);
+  writeDb(db);
+  res.json({ ok: true, id });
+});
+
+// Backend AI Voice NLP Extraction (Multilingual)
+app.post('/api/ai/voice-extract', (req, res) => {
+  const { transcript = '', mode = 'farmer' } = req.body || {};
+  const result = analyzeMultilingualTurn({ transcript, mode });
+  if (result.extracted) {
+    return res.json(result.extracted);
+  }
+  const fallback = analyzeMultilingualTurn({ transcript: 'Tomato 500 kg', mode });
+  return res.json(fallback.extracted);
+});
+
+// Live AI Status (checks if GEMINI_API_KEY is configured for Gemini 3.8 Live WebSocket)
+app.get('/api/live/status', (_req, res) => {
+  const configured = hasRealKey(process.env.GEMINI_API_KEY);
+  res.json({
+    geminiConfigured: configured,
+    model: 'gemini-3.8-live',
+    translateModel: 'gemini-3.5-live-translate-preview',
+    transcribeModel: 'gemini-3.5-transcribe-live',
+    supportedLanguages: ['te', 'hi', 'ta', 'kn', 'en'],
+  });
+});
+
+// Mint short-lived Ephemeral Token for direct browser WebSocket to Gemini Live API
+app.post('/api/live/token', async (_req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!hasRealKey(apiKey)) {
+    return res.json({ ok: false, fallback: true, reason: 'GEMINI_API_KEY not set on server' });
+  }
+  try {
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1alpha' } });
+    const expireTime = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const token = await ai.authTokens.create({
+      config: {
+        uses: 3,
+        expireTime,
+      },
+    });
+    return res.json({
+      ok: true,
+      token: token.name,
+      model: 'gemini-3.8-live',
+      expireTime,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      fallback: true,
+      error: err?.message || 'Failed to mint Gemini Live ephemeral token',
+    });
+  }
+});
+
+// Multilingual Live Voice Analysis + Regeneration Turn (Gemini-enhanced or instant local fallback)
+app.post('/api/ai/live-turn', async (req, res) => {
+  const { transcript = '', mode = 'farmer' } = req.body || {};
+  const baseline = analyzeMultilingualTurn({ transcript, mode });
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!hasRealKey(apiKey) || !transcript.trim()) {
+    return res.json({ ...baseline, engine: 'hybrid-local' });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: `You are Panta Setu Voice AI. Analyze this farmer/buyer utterance: "${transcript}".
+Mode: ${mode}.
+Return STRICT JSON with keys:
+{
+  "detectedLanguage": { "code": "te|hi|ta|kn|en", "bcp47": "te-IN|hi-IN|ta-IN|kn-IN|en-IN", "name": "Telugu|Hindi|Tamil|Kannada|English", "native": "..." },
+  "intent": "sell_crop|buy_crop|navigate",
+  "confidence": 0.98,
+  "regeneratedReply": "A short friendly 1-sentence spoken reply in the SAME detected language"
+}`,
+      config: { responseMimeType: 'application/json' },
+    });
+    const parsed = JSON.parse(response.text || '{}');
+    return res.json({
+      ...baseline,
+      detectedLanguage: parsed.detectedLanguage || baseline.detectedLanguage,
+      intent: parsed.intent || baseline.intent,
+      confidence: parsed.confidence || baseline.confidence,
+      regeneratedReply: parsed.regeneratedReply || baseline.regeneratedReply,
+      engine: 'gemini-live-nlp',
+    });
+  } catch {
+    return res.json({ ...baseline, engine: 'hybrid-local' });
+  }
+});
+
+// AI Supply-Demand Matching Engine
+app.post('/api/matching', (req, res) => {
+  const { cropId = 'tomato', quantityKg = 2000 } = req.body || {};
+  const db = readDb();
+  const activeFarmerLots = db.farmerCrops
+    .filter((c) => c.status === 'Active' && c.cropId === cropId)
+    .map((c) => ({
+      id: `live-${c.id}`,
+      cropId: c.cropId,
+      name: c.name,
+      teName: c.teName,
+      emoji: c.emoji,
+      category: c.category,
+      farmerName: 'Ramesh (You)',
+      farmerFull: c.farmerName || 'Ramesh Garu',
+      location: c.location,
+      distanceKm: c.distanceKm || 8,
+      quantity: Number(c.quantity),
+      price: Number(c.price),
+      rating: 4.9,
+      verified: true,
+      grade: c.grade || 'Grade A',
+    }));
+
+  const marketLots = db.marketplaceSupply.filter((s) => s.cropId === cropId);
+  const matches = [...activeFarmerLots, ...marketLots].sort((a, b) => a.distanceKm - b.distanceKm);
+  const totalAvailableKg = matches.reduce((sum, m) => sum + m.quantity, 0);
+
+  res.json({
+    cropId,
+    requiredKg: Number(quantityKg),
+    totalAvailableKg,
+    sufficient: totalAvailableKg >= Number(quantityKg),
+    matches,
+  });
+});
+
+// Orders Lifecycle
+app.get('/api/orders', (_req, res) => {
+  const db = readDb();
+  res.json(db.orders);
+});
+
+app.post('/api/orders', (req, res) => {
+  const { crop, quantityKg, avgPrice, farmersCount, farmerNames } = req.body || {};
+  const db = readDb();
+  const newId = `ORD${Math.floor(10910 + Math.random() * 890)}`;
+  const qty = Number(quantityKg) || 1000;
+  const price = Number(avgPrice) || 18;
+
+  const newOrder = {
+    id: newId,
+    cropId: crop?.cropId || 'tomato',
+    cropName: crop?.name || 'Tomato',
+    teName: crop?.teName || 'టమోటా',
+    emoji: crop?.emoji || '🍅',
+    quantity: qty,
+    pricePerKg: Number(price.toFixed(2)),
+    totalAmount: Math.round(qty * price),
+    farmerName: farmerNames || 'Ramesh & 2 Farmers',
+    farmersCount: farmersCount || 1,
+    buyerName: 'Srinivas Garu',
+    location: crop?.location || 'Vijayawada',
+    centreId: 'CC001',
+    status: 'Pending',
+    trackingStepIndex: 1,
+    createdAt: 'Just now',
+    rated: false,
+    rating: 0,
+    feedback: '',
+  };
+
+  db.orders.unshift(newOrder);
+
+  // Also register incoming delivery at Collection Centre CC001
+  db.deliveries.unshift({
+    id: `DEL-${Math.floor(410 + Math.random() * 580)}`,
+    farmerName: `${newOrder.farmerName} (Farmer)`,
+    cropId: newOrder.cropId,
+    cropName: newOrder.cropName,
+    emoji: newOrder.emoji,
+    quantity: newOrder.quantity,
+    orderId: newOrder.id,
+    status: 'Pending',
+    eta: 'Scheduled Today',
+  });
+
+  writeDb(db);
+  res.status(201).json({ order: newOrder, deliveries: db.deliveries });
+});
+
+app.patch('/api/orders/:id/status', (req, res) => {
+  const { id } = req.params;
+  const { status, trackingStepIndex } = req.body || {};
+  const db = readDb();
+  const idx = db.orders.findIndex((o) => o.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'Order not found' });
+
+  db.orders[idx] = {
+    ...db.orders[idx],
+    status: status || db.orders[idx].status,
+    trackingStepIndex:
+      trackingStepIndex !== undefined ? trackingStepIndex : db.orders[idx].trackingStepIndex,
+  };
+  writeDb(db);
+  res.json(db.orders[idx]);
+});
+
+app.patch('/api/orders/:id/advance', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  const idx = db.orders.findIndex((o) => o.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'Order not found' });
+
+  const nextIdx = Math.min(7, db.orders[idx].trackingStepIndex + 1);
+  const nextStatus =
+    nextIdx === 7 ? 'Completed' : nextIdx >= 2 ? 'Confirmed' : db.orders[idx].status;
+  db.orders[idx] = {
+    ...db.orders[idx],
+    trackingStepIndex: nextIdx,
+    status: nextStatus,
+  };
+  writeDb(db);
+  res.json(db.orders[idx]);
+});
+
+app.post('/api/orders/:id/rate', (req, res) => {
+  const { id } = req.params;
+  const { rating, feedback } = req.body || {};
+  const db = readDb();
+  const idx = db.orders.findIndex((o) => o.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'Order not found' });
+
+  db.orders[idx] = {
+    ...db.orders[idx],
+    rated: true,
+    rating: Number(rating) || 5,
+    feedback: String(feedback || ''),
+  };
+  writeDb(db);
+  res.json(db.orders[idx]);
+});
+
+// Collection Centre Hub Endpoints
+app.post('/api/centre/deliveries/:id/verify', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  const delIdx = db.deliveries.findIndex((d) => d.id === id);
+  if (delIdx === -1) return res.status(404).json({ error: 'Delivery not found' });
+
+  const target = db.deliveries[delIdx];
+  if (target.status !== 'Received') {
+    db.deliveries[delIdx] = { ...target, status: 'Received', eta: 'Verified Just Now' };
+    const invIdx = db.inventory.findIndex((i) => i.cropId === target.cropId);
+    if (invIdx >= 0) {
+      db.inventory[invIdx].quantity += target.quantity;
+    } else {
+      db.inventory.push({
+        id: `inv-${Date.now()}`,
+        cropId: target.cropId,
+        cropName: target.cropName,
+        emoji: target.emoji,
+        quantity: target.quantity,
+        capacity: 5000,
+        grade: 'Grade A',
+      });
+    }
+    writeDb(db);
+  }
+  res.json({ deliveries: db.deliveries, inventory: db.inventory });
+});
+
+app.post('/api/centre/inventory/:id/dispatch', (req, res) => {
+  const { id } = req.params;
+  const amount = Number(req.body?.amount || 250);
+  const db = readDb();
+  const invIdx = db.inventory.findIndex((i) => i.id === id);
+  if (invIdx === -1) return res.status(404).json({ error: 'Inventory item not found' });
+
+  db.inventory[invIdx].quantity = Math.max(0, db.inventory[invIdx].quantity - amount);
+  writeDb(db);
+  res.json({ inventory: db.inventory });
+});
+
+// Razorpay Payment Gateway Endpoints
+app.get('/api/payments/status', (_req, res) => {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const configured = hasRealKey(keyId) && hasRealKey(keySecret);
+  res.json({
+    razorpayConfigured: configured,
+    keyId: configured ? keyId : null,
+  });
+});
+
+app.post('/api/payments/razorpay/create-order', async (req, res) => {
+  const { amountInr = 1000, receipt = `ps_${Date.now()}` } = req.body || {};
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  if (!hasRealKey(keyId) || !hasRealKey(keySecret)) {
+    return res.json({
+      ok: true,
+      demo: true,
+      razorpayOrderId: `order_demo_${Date.now()}`,
+      amount: Math.round(Number(amountInr) * 100),
+      currency: 'INR',
+      keyId: 'rzp_test_demo',
+    });
+  }
+
+  try {
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: Math.round(Number(amountInr) * 100),
+        currency: 'INR',
+        receipt,
+      }),
+    });
+    const data = await rzpRes.json();
+    if (!rzpRes.ok) {
+      return res.status(400).json({ ok: false, error: data?.error?.description || 'Razorpay order error' });
+    }
+    return res.json({
+      ok: true,
+      demo: false,
+      razorpayOrderId: data.id,
+      amount: data.amount,
+      currency: data.currency,
+      keyId,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Razorpay request failed' });
+  }
+});
+
+app.post('/api/payments/razorpay/verify', (req, res) => {
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, pantaOrderId } = req.body || {};
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+  let verified = false;
+  if (!hasRealKey(keySecret)) {
+    verified = true; // Demo checkout verification
+  } else if (razorpay_order_id && razorpay_payment_id && razorpay_signature) {
+    const expected = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+    verified = expected === razorpay_signature;
+  }
+
+  if (!verified) {
+    return res.status(400).json({ ok: false, error: 'Invalid Razorpay payment signature' });
+  }
+
+  if (pantaOrderId) {
+    const db = readDb();
+    const idx = db.orders.findIndex((o) => o.id === pantaOrderId);
+    if (idx >= 0) {
+      db.orders[idx].paymentStatus = 'Paid (Razorpay)';
+      db.orders[idx].paymentId = razorpay_payment_id || `pay_demo_${Date.now()}`;
+      writeDb(db);
+    }
+  }
+
+  res.json({ ok: true, verified: true, paymentId: razorpay_payment_id || `pay_demo_${Date.now()}` });
+});
+
+// Admin User Verification
+app.patch('/api/admin/users/:id/toggle-verify', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  const idx = db.adminUsers.findIndex((u) => u.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'User not found' });
+
+  db.adminUsers[idx].verified = !db.adminUsers[idx].verified;
+  writeDb(db);
+  res.json(db.adminUsers[idx]);
+});
+
+// Reset Demo DB
+app.post('/api/demo/reset', (_req, res) => {
+  const db = resetDb();
+  res.json({
+    ok: true,
+    farmerCrops: db.farmerCrops,
+    marketplaceSupply: db.marketplaceSupply,
+    orders: db.orders,
+    deliveries: db.deliveries,
+    inventory: db.inventory,
+    adminUsers: db.adminUsers,
+  });
+});
+
+// Serve built frontend in production if dist/ exists
+const distDir = path.join(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+app.listen(PORT, () => {
+  console.log(`Panta Setu Backend API running on http://localhost:${PORT}`);
+});

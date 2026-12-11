@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+:root {
+  --ps-primary: #167A43;
+  --ps-primary-deep: #0B4D25;
+  --ps-fresh: #39A96B;
+  --ps-gold: #F4B942;
+  --ps-bg: #F7F9F5;
+  --ps-surface: #FFFFFF;
+  --ps-ink: #202820;
+  --ps-muted: #5C6B5C;
+  --ps-border: #E2EBE0;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif;
+  background-color: var(--ps-bg);
+  color: var(--ps-ink);
+}
+
+/* Hide scrollbars cleanly in horizontal pills and phone shell */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes voiceWave {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-voice-bar {
+  animation: voiceWave 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(57, 169, 107, 0.55);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 22px rgba(57, 169, 107, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(57, 169, 107, 0);
+  }
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 1.8s infinite;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.28s ease-out forwards;
+}
+
+/* Google Translate clean integration (hide intrusive top banner & style widget) */
+body {
+  top: 0 !important;
+}
+
+.goog-te-banner-frame.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf {
+  display: none !important;
+}
+
+.gt-wrapper .goog-te-gadget {
+  font-family: inherit !important;
+  font-size: 0 !important;
+  color: transparent !important;
+}
+
+.gt-wrapper .goog-te-gadget > span,
+.gt-wrapper .goog-te-gadget .goog-logo-link {
+  display: none !important;
+}
+
+.gt-wrapper .goog-te-combo {
+  background-color: #F7F9F5 !important;
+  border: 1.5px solid #E2EBE0 !important;
+  border-radius: 12px !important;
+  padding: 7px 12px !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #167A43 !important;
+  outline: none !important;
+  cursor: pointer !important;
+  width: 100%;
+}
+
+.gt-wrapper .goog-te-combo:focus {
+  border-color: #167A43 !important;
+}

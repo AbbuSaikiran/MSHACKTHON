@@ -1,0 +1,44 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createSeedDatabase } from './seedData.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DATA_DIR = path.join(__dirname, 'data');
+const DB_PATH = path.join(DATA_DIR, 'db.json');
+
+function ensureDbFile() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(DB_PATH)) {
+    const seed = createSeedDatabase();
+    fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
+  }
+}
+
+export function readDb() {
+  ensureDbFile();
+  try {
+    const raw = fs.readFileSync(DB_PATH, 'utf-8');
+    return JSON.parse(raw);
+  } catch {
+    const seed = createSeedDatabase();
+    writeDb(seed);
+    return seed;
+  }
+}
+
+export function writeDb(data) {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
+  return data;
+}
+
+export function resetDb() {
+  const seed = createSeedDatabase();
+  return writeDb(seed);
+}
