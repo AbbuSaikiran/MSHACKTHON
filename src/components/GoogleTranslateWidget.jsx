@@ -44,8 +44,6 @@ export function GoogleTranslateWidget({ className = '' }) {
           new window.google.translate.TranslateElement(
             {
               pageLanguage: 'en',
-              includedLanguages: 'en,te,hi,ta,kn,mr,ml,bn,gu,pa,or,ur',
-              autoDisplay: false,
             },
             'google_translate_element'
           );

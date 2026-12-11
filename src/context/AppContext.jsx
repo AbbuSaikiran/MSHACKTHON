@@ -407,7 +407,7 @@ export function AppProvider({ children }) {
   const switchRoleQuick = (nextRole) => {
     setRole(nextRole);
     setStage('app');
-    if (viewMode === 'screens') setViewMode('responsive');
+    if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
     showToast(`Switched to ${nextRole.toUpperCase()} portal`, 'info');
   };
 
@@ -419,12 +419,12 @@ export function AppProvider({ children }) {
       return;
     }
     if (target.stage) {
-      if (viewMode === 'screens') setViewMode('responsive');
+      if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
       setStage(target.stage);
       showToast(`Navigated to ${target.label || target.stage}`);
       return;
     }
-    if (viewMode === 'screens') setViewMode('responsive');
+    if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
     setStage('app');
     const nextRole = target.role || role;
     if (target.role) setRole(target.role);

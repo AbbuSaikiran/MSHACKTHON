@@ -106,19 +106,20 @@ body {
 }
 
 .gt-wrapper .goog-te-combo {
-  background-color: #F7F9F5 !important;
-  border: 1.5px solid #E2EBE0 !important;
-  border-radius: 12px !important;
-  padding: 7px 12px !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 8px !important;
+  padding: 2px 4px !important;
+  margin: 0 !important;
   font-family: inherit !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   color: #167A43 !important;
   outline: none !important;
   cursor: pointer !important;
-  width: 100%;
+  max-width: 135px;
 }
 
 .gt-wrapper .goog-te-combo:focus {
-  border-color: #167A43 !important;
+  outline: none !important;
 }

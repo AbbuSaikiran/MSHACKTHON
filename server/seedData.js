@@ -317,5 +317,25 @@ export function createSeedDatabase() {
       { id: 'USR-06', name: 'Suresh Reddy', role: 'Farmer', location: 'Mangalagiri', phone: '+91 97012 33445', verified: false, cropsCount: 2 },
     ],
     otpSessions: {},
+    translationHistory: [
+      {
+        id: 'tr-1',
+        sourceText: 'Welcome to our application',
+        translatedText: 'మా అప్లికేషన్‌కు స్వాగతం',
+        sourceLang: 'en',
+        targetLang: 'te',
+        starred: true,
+        createdAt: 'Just now',
+      },
+      {
+        id: 'tr-2',
+        sourceText: 'I want to sell 500 kg of tomatoes',
+        translatedText: 'నేను 500 కిలోల టమాటాలు అమ్మాలనుకుంటున్నాను',
+        sourceLang: 'en',
+        targetLang: 'te',
+        starred: false,
+        createdAt: 'Earlier today',
+      },
+    ],
   };
 }

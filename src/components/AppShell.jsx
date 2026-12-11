@@ -1,8 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Building2,
-  Check,
-  ChevronDown,
   ClipboardList,
   Home,
   Languages,
@@ -28,8 +26,9 @@ import { BuyerPortal } from './BuyerPortal';
 import { CollectionCentrePortal } from './CollectionCentrePortal';
 import { AdminPortal } from './AdminPortal';
 import { ScreenExplorerBoard } from './ScreenExplorerBoard';
-import { GoogleTranslateWidget, SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
+import { GoogleTranslateWidget } from './GoogleTranslateWidget';
 import { FloatingVoiceNav } from './FloatingVoiceNav';
+import { TranslatePage } from '../pages/Translate';
 
 export function AppShell() {
   const {
@@ -39,8 +38,6 @@ export function AppShell() {
     setStage,
     role,
     switchRoleQuick,
-    googleLang,
-    changeLanguage,
     t,
     viewMode,
     setViewMode,
@@ -54,10 +51,6 @@ export function AppShell() {
     setAdminTab,
     toast,
   } = useApp();
-
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const currentLangObj =
-    SUPPORTED_LANGUAGES.find((l) => l.code === googleLang) || SUPPORTED_LANGUAGES[0];
 
   // Bottom navigation items based on active role
   const getBottomNav = () => {
@@ -115,8 +108,10 @@ export function AppShell() {
   const navConfig = getBottomNav();
   const isPhoneFrame = viewMode === 'mobile-frame';
   const isScreensBoard = viewMode === 'screens';
+  const isTranslatePage = viewMode === 'translate';
 
   const renderMainPortal = () => {
+    if (isTranslatePage) return <TranslatePage />;
     if (isScreensBoard) return <ScreenExplorerBoard />;
     if (stage !== 'app') return <OnboardingFlow />;
     if (role === 'farmer') return <FarmerPortal />;
@@ -133,7 +128,7 @@ export function AppShell() {
           {/* Logo -> returns to First Landing Page */}
           <button
             onClick={() => {
-              if (viewMode === 'screens') setViewMode('responsive');
+              if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
               setStage('splash');
             }}
             className="text-left cursor-pointer hover:opacity-90 transition"
@@ -189,11 +184,11 @@ export function AppShell() {
 
             <button
               onClick={() => {
-                if (viewMode === 'screens') setViewMode('responsive');
+                if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
                 setStage('splash');
               }}
               className={`hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                stage !== 'app' && !isScreensBoard
+                stage !== 'app' && !isScreensBoard && !isTranslatePage
                   ? 'bg-[#EAF6EE] border-[#39A96B] text-[#167A43]'
                   : 'bg-white border-[#E2EBE0] text-[#5C6B5C] hover:text-[#167A43]'
               }`}
@@ -201,65 +196,27 @@ export function AppShell() {
               First Page
             </button>
 
-            {/* Google Translate Selector */}
-            <div className="relative">
-              <button
-                onClick={() => setLangMenuOpen((v) => !v)}
-                className="px-3 py-1.5 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] text-xs font-bold text-[#167A43] flex items-center gap-1.5 transition cursor-pointer"
-                title="Google Translate"
-              >
-                <Languages className="w-3.5 h-3.5" />
-                <span>{currentLangObj.native}</span>
-                <ChevronDown className="w-3 h-3 opacity-70" />
-              </button>
+            {/* Dedicated Translate Page Button */}
+            <button
+              onClick={() => setViewMode(isTranslatePage ? 'responsive' : 'translate')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                isTranslatePage
+                  ? 'bg-[#4285F4] border-[#4285F4] text-white shadow-xs'
+                  : 'bg-[#E8F0FE] border-[#4285F4]/30 text-[#1A73E8] hover:bg-[#d2e3fc]'
+              }`}
+              title="Open dedicated Google Translate-style page"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Translate</span>
+            </button>
 
-              {langMenuOpen && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-[#E2EBE0] p-3 z-50 space-y-2.5 animate-fade-up">
-                  <div className="flex items-center justify-between px-1">
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#167A43]">
-                      Google Translate
-                    </span>
-                    <button
-                      onClick={() => setLangMenuOpen(false)}
-                      className="text-[11px] font-bold text-[#5C6B5C] hover:text-[#202820] cursor-pointer"
-                    >
-                      Close
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 max-h-52 overflow-y-auto no-scrollbar">
-                    {SUPPORTED_LANGUAGES.map((item) => {
-                      const active = googleLang === item.code;
-                      return (
-                        <button
-                          key={item.code}
-                          onClick={() => {
-                            changeLanguage(item.code);
-                            setLangMenuOpen(false);
-                          }}
-                          className={`px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-1 text-xs font-bold transition cursor-pointer ${
-                            active
-                              ? 'bg-[#EAF6EE] border-[#167A43] text-[#167A43]'
-                              : 'bg-[#F7F9F5] border-[#E2EBE0] text-[#202820] hover:border-[#39A96B]'
-                          }`}
-                        >
-                          <div className="truncate">
-                            <div className="text-[11px] leading-tight">{item.native}</div>
-                            <div className="text-[9px] text-[#5C6B5C] font-medium">{item.name}</div>
-                          </div>
-                          {active && <Check className="w-3 h-3 text-[#167A43] shrink-0" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="pt-2 border-t border-[#F0F4EE]">
-                    <p className="text-[10px] font-bold text-[#5C6B5C]">
-                      Powered by Google Translate (10+ Indian languages)
-                    </p>
-                  </div>
-                </div>
-              )}
+            {/* Google Translate Element Pill (in place of the English dropdown) */}
+            <div
+              className="gt-header-pill px-2.5 py-1 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] flex items-center gap-1.5 transition"
+              title="Translate this page"
+            >
+              <Languages className="w-3.5 h-3.5 text-[#167A43] shrink-0" />
+              <GoogleTranslateWidget />
             </div>
 
             {/* Web vs Mobile App Frame vs 24-Screen UI/UX Switcher */}
@@ -377,7 +334,7 @@ export function AppShell() {
       ) : (
         <main className="flex-1 flex flex-col">
           {/* Desktop Sub-Nav Bar inside Website Mode */}
-          {stage === 'app' && !isScreensBoard && (
+          {stage === 'app' && !isScreensBoard && !isTranslatePage && (
             <div className="hidden md:block bg-white border-b border-[#E2EBE0]">
               <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {navConfig.items.map((item) => {
@@ -404,7 +361,7 @@ export function AppShell() {
           {/* Main Responsive Container */}
           <div
             className={
-              stage === 'splash' && !isScreensBoard
+              stage === 'splash' && !isScreensBoard && !isTranslatePage
                 ? 'flex-1 flex flex-col'
                 : 'flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-10'
             }
@@ -413,7 +370,7 @@ export function AppShell() {
           </div>
 
           {/* Mobile Viewport Fixed Bottom App Bar (< 768px) */}
-          {stage === 'app' && !isScreensBoard && (
+          {stage === 'app' && !isScreensBoard && !isTranslatePage && (
             <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-[#E2EBE0] px-2 py-2 flex items-center justify-around shadow-lg">
               {navConfig.items.map((item) => {
                 const active = navConfig.current === item.id;
@@ -448,11 +405,6 @@ export function AppShell() {
 
       {/* Cross-Device Voice Navigator */}
       <FloatingVoiceNav />
-
-      {/* Persistent Google Translate DOM Mount */}
-      <div className="fixed -bottom-24 left-0 opacity-0 pointer-events-none" aria-hidden="true">
-        <GoogleTranslateWidget />
-      </div>
 
       {/* TOAST NOTIFICATION */}
       {toast && (

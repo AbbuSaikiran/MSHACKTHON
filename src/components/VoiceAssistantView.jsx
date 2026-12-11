@@ -84,6 +84,14 @@ const MULTILINGUAL_SAMPLES = {
 export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
   const {
     t,
+    stage,
+    role,
+    farmerTab,
+    buyerTab,
+    buyerFlowStep,
+    centreTab,
+    adminTab,
+    viewMode,
     geminiConfigured,
     addFarmerCrop,
     setBuyerRequirement,
@@ -91,6 +99,8 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
     setBuyerTab,
     setFarmerTab,
     navigateByVoice,
+    resetDemoData,
+    showToast,
   } = useApp();
 
   const presets = VOICE_PRESETS[mode] || VOICE_PRESETS.farmer;
@@ -173,7 +183,16 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
 
     let result = null;
     try {
-      result = await api.liveTurn(clean, mode);
+      result = await api.liveTurn(clean, mode, {
+        stage,
+        role,
+        farmerTab,
+        buyerTab,
+        buyerFlowStep,
+        centreTab,
+        adminTab,
+        viewMode,
+      });
     } catch {
       // Client-side fallback if Express offline
       const preset = presets[0];
@@ -201,6 +220,14 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
     }
 
     setPhase('extracted');
+
+    // Automatic Voice Step Navigation when non-sensitive navigation intent is detected
+    if (result.intent === 'navigate' && result.navigationTarget && !result.requiresConfirmation) {
+      setTimeout(() => {
+        navigateByVoice(result.navigationTarget);
+        setPhase('idle');
+      }, 950);
+    }
   };
 
   const startLiveVoice = async () => {
@@ -387,6 +414,7 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
 
   if (phase === 'extracted') {
     const isNavIntent = analysis?.intent === 'navigate' && analysis?.navigationTarget;
+    const isSensitive = analysis?.intent === 'sensitive_action';
 
     return (
       <div className="max-w-xl mx-auto bg-white rounded-3xl border border-[#E2EBE0] shadow-sm p-5 sm:p-6 space-y-5 animate-fade-up">
@@ -434,14 +462,45 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
           </div>
         )}
 
-        {/* Voice Navigation Result OR Extracted Crop/Requirement Card */}
-        {isNavIntent ? (
+        {/* Security Confirmation Gate OR Voice Navigation Result OR Extracted Crop/Requirement Card */}
+        {isSensitive ? (
+          <div className="p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-center space-y-3">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+              Security & Permission Confirmation
+            </div>
+            <p className="text-sm font-bold text-[#202820]">
+              Action: <span className="font-mono text-amber-800">{analysis.sensitiveAction}</span> — Confirm to proceed?
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                onClick={() => {
+                  setPhase('idle');
+                  showToast('Sensitive action cancelled', 'info');
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-white border border-amber-300 text-xs font-bold text-[#202820] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (analysis.sensitiveAction === 'reset_demo_data') resetDemoData();
+                  setPhase('idle');
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Approve & Execute
+              </button>
+            </div>
+          </div>
+        ) : isNavIntent ? (
           <div className="p-5 rounded-2xl bg-[#EAF6EE] border border-[#39A96B]/40 text-center space-y-3">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-[#167A43] text-white flex items-center justify-center">
               <Compass className="w-6 h-6" />
             </div>
             <div>
-              <div className="text-xs font-bold text-[#167A43] uppercase">Voice Navigation Ready</div>
+              <div className="text-xs font-bold text-[#167A43] uppercase">
+                Auto-Navigating to Next Step...
+              </div>
               <div className="text-lg font-extrabold text-[#202820]">
                 {analysis.navigationTarget.label}
               </div>
@@ -450,7 +509,7 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
               onClick={handleConfirm}
               className="w-full py-3.5 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm shadow-md cursor-pointer"
             >
-              Navigate to {analysis.navigationTarget.label} →
+              Go Now → {analysis.navigationTarget.label}
             </button>
           </div>
         ) : (

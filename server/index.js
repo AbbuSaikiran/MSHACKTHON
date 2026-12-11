@@ -8,6 +8,7 @@ import { readDb, resetDb, writeDb } from './db.js';
 import { CROP_CATALOG } from './seedData.js';
 import { GoogleGenAI } from '@google/genai';
 import { analyzeMultilingualTurn } from './multilingualVoice.js';
+import { extractAndTranslateImage, translateTextWithFallback } from './translator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +46,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -217,8 +218,8 @@ app.post('/api/live/token', async (_req, res) => {
 
 // Multilingual Live Voice Analysis + Regeneration Turn (Gemini-enhanced or instant local fallback)
 app.post('/api/ai/live-turn', async (req, res) => {
-  const { transcript = '', mode = 'farmer' } = req.body || {};
-  const baseline = analyzeMultilingualTurn({ transcript, mode });
+  const { transcript = '', mode = 'farmer', currentContext = {} } = req.body || {};
+  const baseline = analyzeMultilingualTurn({ transcript, mode, currentContext });
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!hasRealKey(apiKey) || !transcript.trim()) {
@@ -229,12 +230,26 @@ app.post('/api/ai/live-turn', async (req, res) => {
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: `You are Panta Setu Voice AI. Analyze this farmer/buyer utterance: "${transcript}".
+      contents: `You are Panta Setu Voice Navigation & Agri AI.
+Current UI context: ${JSON.stringify(currentContext)}.
+User utterance: "${transcript}".
 Mode: ${mode}.
-Return STRICT JSON with keys:
+
+Available navigation targets:
+- stage: "splash" | "language" | "login" | "otp" | "role"
+- viewMode: "responsive" | "mobile-frame" | "screens" | "translate"
+- role + tab:
+  * farmer: "home" | "crops" | "voice" | "orders" | "profile"
+  * buyer: "home" | "search" (flowStep: "browse"|"confirm-req"|"matching"|"place-order") | "voice" | "orders" | "profile"
+  * centre: "home" | "receiving" | "inventory" | "orders"
+  * admin: "overview" | "users" | "crops" | "orders" | "reports"
+
+Return STRICT JSON:
 {
   "detectedLanguage": { "code": "te|hi|ta|kn|en", "bcp47": "te-IN|hi-IN|ta-IN|kn-IN|en-IN", "name": "Telugu|Hindi|Tamil|Kannada|English", "native": "..." },
-  "intent": "sell_crop|buy_crop|navigate",
+  "intent": "navigate|sell_crop|buy_crop|sensitive_action",
+  "requiresConfirmation": false,
+  "navigationTarget": null or { "role": "...", "tab": "...", "flowStep": "...", "stage": "...", "viewMode": "...", "label": "Human readable step name" },
   "confidence": 0.98,
   "regeneratedReply": "A short friendly 1-sentence spoken reply in the SAME detected language"
 }`,
@@ -245,6 +260,11 @@ Return STRICT JSON with keys:
       ...baseline,
       detectedLanguage: parsed.detectedLanguage || baseline.detectedLanguage,
       intent: parsed.intent || baseline.intent,
+      requiresConfirmation:
+        parsed.requiresConfirmation !== undefined
+          ? parsed.requiresConfirmation
+          : baseline.requiresConfirmation,
+      navigationTarget: baseline.navigationTarget || parsed.navigationTarget || null,
       confidence: parsed.confidence || baseline.confidence,
       regeneratedReply: parsed.regeneratedReply || baseline.regeneratedReply,
       engine: 'gemini-live-nlp',
@@ -526,6 +546,107 @@ app.post('/api/payments/razorpay/verify', (req, res) => {
   }
 
   res.json({ ok: true, verified: true, paymentId: razorpay_payment_id || `pay_demo_${Date.now()}` });
+});
+
+// Google Translate-Style Translation, Image OCR & Persistent History Endpoints
+app.get('/api/translate/history', (_req, res) => {
+  const db = readDb();
+  res.json(db.translationHistory || []);
+});
+
+app.post('/api/translate', async (req, res) => {
+  const { text = '', sourceLang = 'auto', targetLang = 'te', saveHistory = true } = req.body || {};
+  const geminiApiKey = hasRealKey(process.env.GEMINI_API_KEY)
+    ? process.env.GEMINI_API_KEY
+    : null;
+
+  const result = await translateTextWithFallback({
+    text,
+    sourceLang,
+    targetLang,
+    geminiApiKey,
+  });
+
+  let historyItem = null;
+  if (saveHistory && String(text).trim()) {
+    const db = readDb();
+    db.translationHistory = db.translationHistory || [];
+    historyItem = {
+      id: `tr-${Date.now()}`,
+      sourceText: String(text).trim(),
+      translatedText: result.translatedText,
+      sourceLang: result.detectedSourceLang || sourceLang,
+      targetLang,
+      starred: false,
+      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    db.translationHistory.unshift(historyItem);
+    db.translationHistory = db.translationHistory.slice(0, 50);
+    writeDb(db);
+  }
+
+  res.json({
+    ...result,
+    historyItem,
+  });
+});
+
+app.post('/api/translate/image', async (req, res) => {
+  const { imageBase64 = '', mimeType = 'image/jpeg', targetLang = 'te' } = req.body || {};
+  const geminiApiKey = hasRealKey(process.env.GEMINI_API_KEY)
+    ? process.env.GEMINI_API_KEY
+    : null;
+
+  const result = await extractAndTranslateImage({
+    imageBase64,
+    mimeType,
+    targetLang,
+    geminiApiKey,
+  });
+
+  if (result.extractedText) {
+    const db = readDb();
+    db.translationHistory = db.translationHistory || [];
+    db.translationHistory.unshift({
+      id: `tr-${Date.now()}`,
+      sourceText: result.extractedText,
+      translatedText: result.translatedText,
+      sourceLang: result.detectedSourceLang || 'en',
+      targetLang,
+      starred: false,
+      createdAt: 'Image OCR',
+    });
+    db.translationHistory = db.translationHistory.slice(0, 50);
+    writeDb(db);
+  }
+
+  res.json(result);
+});
+
+app.patch('/api/translate/history/:id/star', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  db.translationHistory = db.translationHistory || [];
+  const idx = db.translationHistory.findIndex((item) => item.id === id);
+  if (idx === -1) return res.status(404).json({ error: 'History item not found' });
+  db.translationHistory[idx].starred = !db.translationHistory[idx].starred;
+  writeDb(db);
+  res.json(db.translationHistory[idx]);
+});
+
+app.delete('/api/translate/history/:id', (req, res) => {
+  const { id } = req.params;
+  const db = readDb();
+  db.translationHistory = (db.translationHistory || []).filter((item) => item.id !== id);
+  writeDb(db);
+  res.json({ ok: true });
+});
+
+app.delete('/api/translate/history', (_req, res) => {
+  const db = readDb();
+  db.translationHistory = [];
+  writeDb(db);
+  res.json({ ok: true });
 });
 
 // Admin User Verification

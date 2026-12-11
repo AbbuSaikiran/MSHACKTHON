@@ -12,30 +12,61 @@ import { api } from '../services/api';
 import { speakMultilingualText, startDeviceSpeechRecognition } from '../utils/liveAudio';
 
 const QUICK_NAV_COMMANDS = [
+  { label: '← Previous Step', cmd: 'Previous step' },
+  { label: 'Next Step →', cmd: 'Next step' },
+  { label: 'Translate Page', cmd: 'Open translate page' },
   { label: 'Farmer Crops', cmd: 'Open my crops' },
   { label: 'Buyer AI Match', cmd: 'Open buyer matching' },
+  { label: 'Place Order Step', cmd: 'Open place order' },
   { label: 'Orders Tracking', cmd: 'Open orders' },
   { label: 'Collection Hub', cmd: 'Open collection centre' },
-  { label: 'Admin Analytics', cmd: 'Open admin analytics' },
-  { label: '24 UI/UX Screens', cmd: 'Open 24 screens' },
 ];
 
 export function FloatingVoiceNav() {
-  const { role, navigateByVoice, viewMode, showToast } = useApp();
+  const {
+    stage,
+    role,
+    farmerTab,
+    buyerTab,
+    buyerFlowStep,
+    centreTab,
+    adminTab,
+    viewMode,
+    navigateByVoice,
+    resetDemoData,
+    showToast,
+  } = useApp();
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [cmdText, setCmdText] = useState('');
   const [lastReply, setLastReply] = useState(null);
+  const [pendingSensitive, setPendingSensitive] = useState(null);
 
   const executeVoiceCommand = async (spoken) => {
     const clean = spoken.trim();
     if (!clean) return;
+    setPendingSensitive(null);
 
     let res = null;
     try {
-      res = await api.liveTurn(clean, role === 'buyer' ? 'buyer' : 'farmer');
+      res = await api.liveTurn(clean, role === 'buyer' ? 'buyer' : 'farmer', {
+        stage,
+        role,
+        farmerTab,
+        buyerTab,
+        buyerFlowStep,
+        centreTab,
+        adminTab,
+        viewMode,
+      });
     } catch {
       res = null;
+    }
+
+    if (res?.requiresConfirmation && res?.intent === 'sensitive_action') {
+      setPendingSensitive(res);
+      speakMultilingualText(res.regeneratedReply, res.detectedLanguage?.bcp47 || 'en-IN');
+      return;
     }
 
     if (res?.navigationTarget) {
@@ -156,7 +187,36 @@ export function FloatingVoiceNav() {
               </form>
             </div>
 
-            {lastReply && (
+            {pendingSensitive && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-2">
+                <div className="text-[11px] font-extrabold text-amber-900 uppercase">
+                  Security Gate: {pendingSensitive.sensitiveAction}
+                </div>
+                <p className="text-xs text-[#202820] font-semibold">
+                  {pendingSensitive.regeneratedReply}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setPendingSensitive(null)}
+                    className="flex-1 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (pendingSensitive.sensitiveAction === 'reset_demo_data') resetDemoData();
+                      setPendingSensitive(null);
+                      setOpen(false);
+                    }}
+                    className="flex-1 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Approve
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {lastReply && !pendingSensitive && (
               <div className="p-3 rounded-2xl bg-[#EAF6EE] text-[#167A43] text-xs font-bold flex items-center gap-2">
                 <Volume2 className="w-4 h-4 shrink-0" />
                 <span>

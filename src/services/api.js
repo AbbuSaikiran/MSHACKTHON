@@ -32,10 +32,10 @@ export const api = {
     }),
   liveStatus: () => request('/api/live/status'),
   getLiveToken: () => request('/api/live/token', { method: 'POST' }),
-  liveTurn: (transcript, mode) =>
+  liveTurn: (transcript, mode, currentContext = {}) =>
     request('/api/ai/live-turn', {
       method: 'POST',
-      body: JSON.stringify({ transcript, mode }),
+      body: JSON.stringify({ transcript, mode, currentContext }),
     }),
   matchSupply: (cropId, quantityKg) =>
     request('/api/matching', {
