@@ -8,13 +8,17 @@
     "server": "node server/index.js",
     "dev:full": "concurrently \"npm run server\" \"npm run dev\"",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:otp": "node --test server/twilioVerify.test.js",
+    "db:init": "node server/initMongo.js"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
     "lucide-react": "^0.475.0",
+    "mongodb": "^7.10.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

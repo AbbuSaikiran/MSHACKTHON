@@ -12,15 +12,21 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { CropImage } from './CropImage';
 import { ADMIN_SUPPLY_DEMAND_7D } from '../data/mockData';
 
 export function AdminPortal() {
   const { adminTab, setAdminTab, adminUsers, toggleUserVerified, farmerCrops, orders } = useApp();
   const [userFilter, setUserFilter] = useState('All');
 
-  const filteredUsers = adminUsers.filter(
-    (u) => userFilter === 'All' || u.role === userFilter
-  );
+  const normalizedRoleMatch = (userRole = '', filterKey = 'All') => {
+    if (filterKey === 'All') return true;
+    const r = String(userRole).toLowerCase();
+    if (filterKey === 'centre') return r === 'centre' || r === 'collection centre';
+    return r === filterKey.toLowerCase();
+  };
+
+  const filteredUsers = adminUsers.filter((u) => normalizedRoleMatch(u.role, userFilter));
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -133,18 +139,24 @@ export function AdminPortal() {
               <Users className="w-5 h-5 text-[#167A43]" />
               <h3 className="font-extrabold text-lg text-[#202820]">User Management</h3>
             </div>
-            <div className="flex gap-1.5">
-              {['All', 'Farmer', 'Buyer', 'Collection Centre'].map((r) => (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: 'All', label: 'All' },
+                { key: 'farmer', label: 'Farmer' },
+                { key: 'buyer', label: 'Buyer' },
+                { key: 'centre', label: 'Collection Centre' },
+                { key: 'admin', label: 'Admin' },
+              ].map((r) => (
                 <button
-                  key={r}
-                  onClick={() => setUserFilter(r)}
+                  key={r.key}
+                  onClick={() => setUserFilter(r.key)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                    userFilter === r
+                    userFilter === r.key
                       ? 'bg-[#167A43] text-white border-[#167A43]'
                       : 'bg-[#F7F9F5] text-[#5C6B5C] border-[#E2EBE0]'
                   }`}
                 >
-                  {r}
+                  {r.label}
                 </button>
               ))}
             </div>
@@ -164,7 +176,7 @@ export function AdminPortal() {
                     </span>
                   </div>
                   <div className="text-xs text-[#5C6B5C] mt-0.5">
-                    {user.location} • {user.phone}
+                    {user.location} • {user.phone}{user.email ? ` • ${user.email}` : ''}
                   </div>
                 </div>
                 <button
@@ -191,7 +203,12 @@ export function AdminPortal() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {farmerCrops.map((c) => (
               <div key={c.id} className="p-4 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center gap-3">
-                <span className="text-3xl">{c.emoji}</span>
+                <CropImage
+                  cropId={c.cropId}
+                  emoji={c.emoji}
+                  alt={c.name}
+                  className="w-12 h-12 rounded-xl border border-[#E2EBE0]"
+                />
                 <div>
                   <div className="font-extrabold text-sm text-[#202820]">{c.name}</div>
                   <div className="text-xs font-bold text-[#167A43]">
@@ -216,7 +233,12 @@ export function AdminPortal() {
                 className="p-3.5 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex flex-wrap items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-3">
-                  <span className="text-2xl">{o.emoji}</span>
+                  <CropImage
+                    cropId={o.cropId}
+                    emoji={o.emoji}
+                    alt={o.cropName}
+                    className="w-11 h-11 rounded-xl border border-[#E2EBE0]"
+                  />
                   <div>
                     <div className="font-extrabold text-sm text-[#202820]">
                       #{o.id} — {o.cropName} ({o.quantity.toLocaleString()} kg)

@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { BUYER_DEMAND_NEAR_FARMER, CROP_CATALOG } from '../data/mockData';
 import { VoiceAssistantView } from './VoiceAssistantView';
+import { CropImage } from './CropImage';
 import { SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
 
 export function FarmerPortal() {
@@ -39,7 +40,18 @@ export function FarmerPortal() {
     switchRoleQuick,
     resetDemoData,
     phone,
+    authUser,
   } = useApp();
+
+  const farmerDisplayName = authUser?.name || 'Ramesh Garu';
+  const farmerLocation = authUser?.location || 'Vijayawada';
+  const farmerPhone = authUser?.phone || phone;
+  const farmerInitials = farmerDisplayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('') || 'RG';
 
   const [orderFilter, setOrderFilter] = useState('Pending');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -48,7 +60,7 @@ export function FarmerPortal() {
     cropId: 'tomato',
     quantity: 500,
     price: 18,
-    location: 'Vijayawada',
+    location: farmerLocation,
     harvestDate: '12 Nov 2026',
   });
 
@@ -86,19 +98,19 @@ export function FarmerPortal() {
           <div className="bg-white rounded-3xl border border-[#E2EBE0] p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#167A43] to-[#39A96B] text-white flex items-center justify-center font-extrabold text-xl shadow-sm shrink-0">
-                RG
+                {farmerInitials}
               </div>
               <div>
                 <p className="text-xs text-[#5C6B5C] font-medium">{t.goodMorning}</p>
-                <h2 className="text-xl font-extrabold text-[#202820]">Ramesh Garu 👋</h2>
+                <h2 className="text-xl font-extrabold text-[#202820]">{farmerDisplayName} 👋</h2>
                 <p className="text-xs text-[#167A43] font-semibold flex items-center gap-1 mt-0.5">
                   <MapPin className="w-3.5 h-3.5" />
-                  Vijayawada, Andhra Pradesh
+                  {farmerLocation}, Andhra Pradesh
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 onClick={() => setFarmerTab('voice')}
                 className="px-4 py-3 rounded-2xl bg-[#EAF6EE] hover:bg-[#d8efe0] text-[#167A43] font-bold text-xs sm:text-sm flex items-center gap-1.5 transition cursor-pointer"
@@ -108,7 +120,7 @@ export function FarmerPortal() {
               </button>
               <button
                 onClick={() => setShowAddModal(true)}
-                className="flex-1 sm:flex-initial px-5 py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-xs sm:text-sm shadow-md shadow-[#167A43]/20 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-xs sm:text-sm shadow-md shadow-[#167A43]/20 flex items-center justify-center gap-1.5 transition cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 {t.addYourCrop.replace('+ ', '')}
@@ -208,7 +220,12 @@ export function FarmerPortal() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="text-2xl">{dem.emoji}</span>
+                      <CropImage
+                        cropId={dem.cropId}
+                        emoji={dem.emoji}
+                        alt={dem.cropName}
+                        className="w-11 h-11 rounded-xl border border-[#E2EBE0]"
+                      />
                       <div>
                         <div className="font-extrabold text-sm text-[#202820]">
                           {dem.cropName} ({dem.teName})
@@ -292,9 +309,12 @@ export function FarmerPortal() {
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-14 h-14 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-center text-3xl shrink-0">
-                      {crop.emoji}
-                    </div>
+                    <CropImage
+                      cropId={crop.cropId}
+                      emoji={crop.emoji}
+                      alt={crop.name}
+                      className="w-14 h-14 rounded-2xl border border-[#E2EBE0]"
+                    />
                     <div>
                       <h3 className="font-extrabold text-base text-[#202820]">
                         {crop.name} <span className="text-xs text-[#5C6B5C]">({crop.teName})</span>
@@ -395,9 +415,12 @@ export function FarmerPortal() {
                 <div key={order.id} className="bg-white rounded-3xl border border-[#E2EBE0] p-4 shadow-xs space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-center text-2xl">
-                        {order.emoji}
-                      </div>
+                      <CropImage
+                        cropId={order.cropId}
+                        emoji={order.emoji}
+                        alt={order.cropName}
+                        className="w-12 h-12 rounded-2xl border border-[#E2EBE0]"
+                      />
                       <div>
                         <div className="text-xs font-bold text-[#167A43]">#{order.id}</div>
                         <div className="font-extrabold text-sm text-[#202820]">
@@ -464,9 +487,9 @@ export function FarmerPortal() {
               <User className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-lg font-extrabold text-[#202820]">Ramesh Garu</h3>
-              <p className="text-xs text-[#5C6B5C]">Verified Farmer • +91 {phone}</p>
-              <p className="text-xs text-[#167A43] font-semibold mt-0.5">Vijayawada Hub (CC001)</p>
+              <h3 className="text-lg font-extrabold text-[#202820]">{farmerDisplayName}</h3>
+              <p className="text-xs text-[#5C6B5C]">Verified Farmer • +91 {farmerPhone}</p>
+              <p className="text-xs text-[#167A43] font-semibold mt-0.5">{farmerLocation} Hub (CC001)</p>
             </div>
           </div>
 

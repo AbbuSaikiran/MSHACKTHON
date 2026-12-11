@@ -1,0 +1,13 @@
+path: C:/Users/abbus/Downloads/panta setu/server/ml/dataset
+train: images/train
+val: images/val
+nc: 8
+names:
+  0: tomato
+  1: onion
+  2: potato
+  3: chilli
+  4: mango
+  5: paddy
+  6: turmeric
+  7: redgram

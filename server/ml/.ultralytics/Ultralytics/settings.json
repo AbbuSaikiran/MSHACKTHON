@@ -1,0 +1,19 @@
+{
+  "settings_version": "0.0.8",
+  "datasets_dir": "C:\\Users\\abbus\\Downloads\\panta setu\\datasets",
+  "weights_dir": "weights",
+  "runs_dir": "runs",
+  "uuid": "cda0f3f9a2db246956f587f6e3c6bd911ecae2fdf70f5afa87afba19f3f1825b",
+  "sync": true,
+  "api_key": "",
+  "openai_api_key": "",
+  "clearml": true,
+  "comet": true,
+  "dvc": true,
+  "mlflow": true,
+  "raytune": true,
+  "tensorboard": false,
+  "wandb": false,
+  "vscode_msg": true,
+  "openvino_msg": true
+}

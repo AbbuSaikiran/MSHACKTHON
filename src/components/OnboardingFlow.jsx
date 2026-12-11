@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
+import { CropImage } from './CropImage';
 import { SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
 
 const DEMO_CREDENTIALS = [
@@ -65,7 +66,7 @@ export function OnboardingFlow() {
     location: 'Vijayawada',
   });
 
-  const [otp, setOtp] = useState(['2', '8', '4', '7', '1', '6']);
+  const [otp, setOtp] = useState(Array(6).fill(''));
   const [countdown, setCountdown] = useState(24);
   const otpRefs = useRef([]);
 
@@ -135,7 +136,7 @@ export function OnboardingFlow() {
             }`}
           >
             {/* Left Copy & Features */}
-            <div className={isFrame ? '' : 'lg:col-span-6 space-y-5'}>
+            <div className={isFrame ? '' : 'lg:col-span-7 space-y-5'}>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4B942]/20 border border-[#F4B942]/50 text-[#F4B942] text-xs font-bold mb-3">
                 <Sparkles className="w-3.5 h-3.5" />
                 {t.subTagline}
@@ -151,16 +152,16 @@ export function OnboardingFlow() {
 
               <p className="text-emerald-100/90 text-sm sm:text-base mt-3 leading-relaxed max-w-xl">
                 {lang === 'en'
-                  ? 'Empowering farmers with Telugu + English AI voice crop listing, instant buyer matching, collection centre transparency, and fair direct prices.'
+                  ? 'Shop farm-direct produce with transparent mandi pricing, or speak in 12 Indian languages to list crops, match nearby wholesale buyers, and track collection hub deliveries.'
                   : 'తెలుగు + ఇంగ్లీష్ AI వాయిస్‌తో పంటల నమోదు, కొనుగోలుదారుల తక్షణ అనుసంధానం, మరియు రైతులకు న్యాయమైన ధరలు.'}
               </p>
 
               {/* Feature Pills */}
               <div className="flex flex-wrap gap-2 mt-4">
                 {[
-                  { icon: Mic, label: lang === 'en' ? 'AI Voice (Telugu)' : 'AI వాయిస్ (తెలుగు)' },
+                  { icon: Mic, label: lang === 'en' ? '12-Language Voice AI' : 'AI వాయిస్ (తెలుగు)' },
                   { icon: Sprout, label: lang === 'en' ? 'Direct Farm-to-Buyer' : 'నేరుగా కొనుగోలు' },
-                  { icon: TrendingUp, label: lang === 'en' ? 'Live Fair Pricing' : 'న్యాయమైన ధర' },
+                  { icon: TrendingUp, label: lang === 'en' ? 'Live Mandi Pricing' : 'న్యాయమైన ధర' },
                 ].map((pill) => (
                   <span
                     key={pill.label}
@@ -175,48 +176,130 @@ export function OnboardingFlow() {
               {/* Primary CTAs */}
               <div className="flex flex-col sm:flex-row flex-wrap gap-3 mt-6">
                 <button
-                  onClick={() => setStage('language')}
+                  onClick={() => switchRoleQuick('buyer')}
                   className="px-6 py-3.5 rounded-2xl bg-[#F4B942] hover:bg-[#e5aa32] text-[#172817] font-extrabold text-sm sm:text-base shadow-lg shadow-black/20 flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
                 >
-                  {t.getStarted}
+                  Browse Fresh Harvest
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
-                  onClick={() => setStage('role')}
-                  className="px-5 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur border border-white/25 text-white font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+                  onClick={() => setStage('login')}
+                  className="px-5 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur border border-white/25 text-white font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
                 >
-                  {t.exploreApp}
+                  Portal Sign In
                 </button>
                 <button
-                  onClick={() => setViewMode('screens')}
-                  className="px-5 py-3.5 rounded-2xl bg-[#083B1C]/80 hover:bg-[#083B1C] border border-[#F4B942]/45 text-[#F4B942] font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
+                  onClick={() => setStage('language')}
+                  className="px-5 py-3.5 rounded-2xl bg-[#083B1C]/70 hover:bg-[#083B1C] border border-white/20 text-emerald-100 font-semibold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
                 >
-                  All 24 UI/UX Screens
+                  {t.getStarted}
                 </button>
               </div>
             </div>
 
+            {/* Right Live Website Showcase Card (Desktop) */}
+            {!isFrame && (
+              <div className="lg:col-span-5">
+                <div className="rounded-3xl bg-white/10 backdrop-blur-md border border-white/20 p-5 shadow-2xl space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#4ADE80] animate-pulse" />
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#F4B942]">
+                        Live Today • Hub CC001
+                      </span>
+                    </div>
+                    <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-white/15 text-white font-semibold">
+                      Vijayawada & Guntur
+                    </span>
+                  </div>
+
+                  {/* Mini Live Mandi Market Rates */}
+                  <div className="space-y-2">
+                    {[
+                      { cropId: 'tomato', emoji: '🍅', name: 'Tomato Grade A', te: 'టమోటా', farm: 'Ramesh Garu • 10 km', price: '₹18/kg', stock: '1,000 kg' },
+                      { cropId: 'onion', emoji: '🧅', name: 'Red Onion', te: 'ఉల్లిపాయ', farm: 'Lakshmi Devi • 12 km', price: '₹22/kg', stock: '1,500 kg' },
+                      { cropId: 'chilli', emoji: '🌶️', name: 'Guntur Chilli', te: 'మిరప', farm: 'Teja Farms • 19 km', price: '₹58/kg', stock: '600 kg' },
+                    ].map((lot) => (
+                      <div
+                        key={lot.name}
+                        className="p-2.5 rounded-2xl bg-[#083B1C]/75 border border-white/15 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CropImage
+                            cropId={lot.cropId}
+                            emoji={lot.emoji}
+                            alt={lot.name}
+                            className="w-11 h-11 rounded-xl ring-1 ring-white/25"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-white truncate">
+                              {lot.name} <span className="text-emerald-200/80 text-xs">({lot.te})</span>
+                            </div>
+                            <div className="text-[11px] text-emerald-100/75 truncate">
+                              {lot.farm} • {lot.stock}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-extrabold text-[#F4B942]">{lot.price}</div>
+                          <div className="text-[10px] text-emerald-200">Verified</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Quick Stats + Blueprint Shortcut */}
+                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/15 text-center">
+                    <div className="p-2 rounded-xl bg-white/5">
+                      <div className="text-base font-extrabold text-white">2,840+</div>
+                      <div className="text-[10px] text-emerald-100/80">Farmers</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white/5">
+                      <div className="text-base font-extrabold text-[#F4B942]">0%</div>
+                      <div className="text-[10px] text-emerald-100/80">Middlemen</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white/5">
+                      <div className="text-base font-extrabold text-white">12</div>
+                      <div className="text-[10px] text-emerald-100/80">Languages</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Quick Role Preview Bar */}
           <div className="pt-4 border-t border-white/15">
-            <p className="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold mb-2.5">
-              Quick Portal Preview (No Login Needed)
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <p className="text-[11px] uppercase tracking-wider text-emerald-200/80 font-semibold">
+                Choose Your Portal • Buyer Marketplace is open; staff & farmer portals verify credentials
+              </p>
+              <button
+                onClick={() => setViewMode('screens')}
+                className="text-[11px] font-bold text-[#F4B942] hover:underline cursor-pointer"
+              >
+                Explore All 24 UI/UX Screens →
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {[
-                { id: 'farmer', label: 'Farmer App', icon: Tractor },
-                { id: 'buyer', label: 'Buyer App', icon: ShoppingBag },
-                { id: 'centre', label: 'Collection Hub', icon: Building2 },
-                { id: 'admin', label: 'Admin Web', icon: ShieldCheck },
+                { id: 'buyer', label: 'Buyer Marketplace', sub: 'Open Preview • Cart', icon: ShoppingBag },
+                { id: 'farmer', label: 'Farmer Portal', sub: 'Voice List • Orders', icon: Tractor },
+                { id: 'centre', label: 'Hub CC001', sub: 'Quality & Stock', icon: Building2 },
+                { id: 'admin', label: 'Admin Control', sub: 'Analytics & KYC', icon: ShieldCheck },
               ].map((item) => (
                 <button
                   key={item.id}
                   onClick={() => switchRoleQuick(item.id)}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold text-white transition cursor-pointer"
+                  className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-left text-white transition cursor-pointer"
                 >
-                  <item.icon className="w-4 h-4 text-[#F4B942] shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <div className="w-8 h-8 rounded-xl bg-[#083B1C]/80 flex items-center justify-center shrink-0">
+                    <item.icon className="w-4 h-4 text-[#F4B942]" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold truncate">{item.label}</div>
+                    <div className="text-[10px] text-emerald-100/80 truncate">{item.sub}</div>
+                  </div>
                 </button>
               ))}
             </div>
@@ -557,13 +640,25 @@ export function OnboardingFlow() {
                 </div>
 
                 <button
+                  disabled={authBusy}
                   onClick={async () => {
-                    await sendLoginOtp(phone);
-                    setStage('otp');
+                    setAuthError('');
+                    setAuthBusy(true);
+                    try {
+                      const res = await sendLoginOtp(phone);
+                      if (res?.ok) {
+                        setOtp(Array(6).fill(''));
+                        setStage('otp');
+                      } else if (res?.error) {
+                        setAuthError(`${res.error} Use Sign In with Email/Password tab above.`);
+                      }
+                    } finally {
+                      setAuthBusy(false);
+                    }
                   }}
-                  className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm shadow-md shadow-[#167A43]/25 transition cursor-pointer"
+                  className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm shadow-md shadow-[#167A43]/25 transition cursor-pointer disabled:opacity-60"
                 >
-                  {t.sendOtp}
+                  {authBusy ? 'Sending code...' : t.sendOtp}
                 </button>
               </div>
             )}
@@ -602,6 +697,12 @@ export function OnboardingFlow() {
               ))}
             </div>
 
+            {authError && (
+              <p className="text-xs font-bold text-red-700" role="alert">
+                {authError}
+              </p>
+            )}
+
             <div className="text-xs text-[#5C6B5C]">
               {countdown > 0 ? (
                 <span>
@@ -609,25 +710,48 @@ export function OnboardingFlow() {
                 </span>
               ) : (
                 <button
-                  onClick={() => {
-                    setCountdown(24);
-                    showToast('Demo OTP resent: 284716');
+                  disabled={authBusy}
+                  onClick={async () => {
+                    setAuthError('');
+                    setAuthBusy(true);
+                    try {
+                      const res = await sendLoginOtp(phone);
+                      if (res?.ok) {
+                        setOtp(Array(6).fill(''));
+                        setCountdown(24);
+                      } else if (res?.error) {
+                        setAuthError(res.error);
+                      }
+                    } finally {
+                      setAuthBusy(false);
+                    }
                   }}
-                  className="text-[#167A43] font-bold underline cursor-pointer"
+                  className="text-[#167A43] font-bold underline cursor-pointer disabled:opacity-60"
                 >
-                  Resend OTP Now
+                  {authBusy ? 'Sending...' : 'Resend code'}
                 </button>
               )}
             </div>
 
             <button
+              disabled={authBusy || otp.join('').length !== 6}
               onClick={async () => {
-                const ok = await verifyLoginOtp(phone, otp.join(''));
-                if (ok) setStage('role');
+                setAuthError('');
+                setAuthBusy(true);
+                try {
+                  const res = await verifyLoginOtp(phone, otp.join(''));
+                  if (res?.ok) {
+                    setStage('role');
+                  } else if (res?.error) {
+                    setAuthError(res.error);
+                  }
+                } finally {
+                  setAuthBusy(false);
+                }
               }}
-              className="w-full py-3.5 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-base shadow-md shadow-[#167A43]/25 transition cursor-pointer"
+              className="w-full py-3.5 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-base shadow-md shadow-[#167A43]/25 transition cursor-pointer disabled:opacity-60"
             >
-              {t.verifyContinue}
+              {authBusy ? 'Verifying code...' : t.verifyContinue}
             </button>
           </div>
         )}
@@ -681,11 +805,7 @@ export function OnboardingFlow() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => {
-                      setRole(item.id);
-                      setStage('app');
-                      showToast(`Welcome to ${item.title}!`);
-                    }}
+                    onClick={() => switchRoleQuick(item.id)}
                     className={`w-full p-4 rounded-2xl border-2 text-left flex items-center gap-3.5 transition cursor-pointer hover:shadow-md ${
                       active
                         ? 'border-[#167A43] bg-[#EAF6EE]'

@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useLiveVoice } from '../context/LiveVoiceProvider';
 import { CROP_CATALOG } from '../data/mockData';
+import { CropImage } from './CropImage';
 import { PromptComposer } from './PromptComposer';
 
 const LANG_CHIPS = [
@@ -271,7 +272,12 @@ export function VoiceChatbot({ mode = 'farmer', compact = false, onClose }) {
                         className="p-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-xl shrink-0">{prod.emoji}</span>
+                          <CropImage
+                            cropId={prod.cropId}
+                            emoji={prod.emoji}
+                            alt={prod.name}
+                            className="w-10 h-10 rounded-xl border border-[#E2EBE0]"
+                          />
                           <div className="min-w-0">
                             <div className="text-xs font-extrabold text-[#202820] truncate">
                               {prod.name}
@@ -303,8 +309,13 @@ export function VoiceChatbot({ mode = 'farmer', compact = false, onClose }) {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-extrabold text-sm text-[#202820] flex items-center gap-1.5">
-                        <span className="text-lg">{msg.pendingAction.data?.emoji || '📦'}</span>
+                      <span className="font-extrabold text-sm text-[#202820] flex items-center gap-2">
+                        <CropImage
+                          cropId={msg.pendingAction.data?.cropId}
+                          emoji={msg.pendingAction.data?.emoji || '📦'}
+                          alt={msg.pendingAction.title}
+                          className="w-8 h-8 rounded-lg border border-[#E2EBE0]"
+                        />
                         {msg.pendingAction.title}
                       </span>
                       <span

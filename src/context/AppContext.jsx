@@ -246,11 +246,12 @@ export function AppProvider({ children }) {
     try {
       const res = await api.sendOtp(phoneNum);
       setApiStatus('connected');
-      showToast(res.message || `OTP ${res.demoOtp} sent to +91 ${phoneNum}`);
-      return true;
-    } catch {
-      showToast(`Demo OTP 284716 sent to +91 ${phoneNum}`);
-      return true;
+      showToast(res.message || 'Verification code sent by SMS.');
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || 'Unable to send a verification code.';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
   };
 
@@ -273,30 +274,30 @@ export function AppProvider({ children }) {
         });
         setAuthToken(res.token);
       }
-      showToast('Mobile verified with backend!');
-      return true;
+      showToast('Mobile number verified.');
+      return { ok: true };
     } catch (err) {
-      if (apiStatus === 'connected') {
-        showToast(err.message || 'Invalid OTP (use 284716)', 'error');
-        return false;
-      }
-      showToast('Mobile verified!');
-      return true;
+      const msg = err?.message || 'Invalid or expired verification code.';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
   };
 
   // Crop CRUD Actions
   const addFarmerCrop = async (newCrop) => {
+    const payload = {
+      ...newCrop,
+      farmerName: newCrop.farmerName || authUser?.name || 'Ramesh Garu',
+    };
     try {
-      const created = await api.createCrop(newCrop);
+      const created = await api.createCrop(payload);
       setFarmerCrops((prev) => [created, ...prev]);
       setApiStatus('connected');
       showToast(`${created.name} (${created.quantity} ${created.unit}) saved to database!`);
     } catch {
       const item = {
-        ...newCrop,
+        ...payload,
         id: `crop-${Date.now()}`,
-        farmerName: 'Ramesh Garu',
         distanceKm: 10,
         status: 'Active',
         grade: 'Grade A',
@@ -352,8 +353,16 @@ export function AppProvider({ children }) {
   };
 
   const createBuyerOrder = async ({ crop, quantityKg, avgPrice, farmersCount, farmerNames }) => {
+    const buyerName = authUser?.name || 'Srinivas Garu';
     try {
-      const res = await api.createOrder({ crop, quantityKg, avgPrice, farmersCount, farmerNames });
+      const res = await api.createOrder({
+        crop,
+        quantityKg,
+        avgPrice,
+        farmersCount,
+        farmerNames,
+        buyerName,
+      });
       setOrders((prev) => [res.order, ...prev]);
       if (res.deliveries) setDeliveries(res.deliveries);
       setActiveOrderId(res.order.id);
@@ -362,7 +371,7 @@ export function AppProvider({ children }) {
       setApiStatus('connected');
       showToast(`Order #${res.order.id} saved & scheduled at Hub CC001!`);
     } catch {
-      const newId = `ORD${Math.floor(10910 + Math.random() * 890)}`;
+      const newId = `ORD${Date.now().toString().slice(-6)}`;
       const newOrder = {
         id: newId,
         cropId: crop.cropId,
@@ -374,7 +383,7 @@ export function AppProvider({ children }) {
         totalAmount: Math.round(quantityKg * avgPrice),
         farmerName: farmerNames || 'Ramesh & 2 Farmers',
         farmersCount: farmersCount || 1,
-        buyerName: 'Srinivas Garu',
+        buyerName,
         location: crop.location || 'Vijayawada',
         centreId: 'CC001',
         status: 'Pending',
@@ -523,8 +532,19 @@ export function AppProvider({ children }) {
       return;
     }
     if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
-    setStage('app');
     const nextRole = target.role || role;
+    if (nextRole !== 'buyer' && !authUser) {
+      setRole(nextRole);
+      setStage('login');
+      showToast(`Sign in with ${nextRole.toUpperCase()} credentials to open ${target.label || nextRole}`, 'info');
+      return;
+    }
+    if (authUser && nextRole !== 'buyer' && authUser.role !== 'admin' && authUser.role !== nextRole) {
+      showToast(`Signed in as ${authUser.role.toUpperCase()} — sign in with ${nextRole.toUpperCase()} credentials`, 'error');
+      setStage('login');
+      return;
+    }
+    setStage('app');
     if (target.role) setRole(target.role);
 
     if (nextRole === 'farmer' && target.tab) setFarmerTab(target.tab);

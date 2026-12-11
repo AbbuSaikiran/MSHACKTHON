@@ -2,6 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createSeedDatabase } from './seedData.js';
+import {
+  connectMongo,
+  loadAllFromMongo,
+  resetMongoData,
+  syncDataToMongo,
+} from './mongo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +21,32 @@ function ensureDbFile() {
   if (!fs.existsSync(DB_PATH)) {
     const seed = createSeedDatabase();
     fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
+  }
+}
+
+/**
+ * Connects to MongoDB Atlas (when MONGODB_URI is configured) and hydrates the local cache.
+ */
+export async function initDb() {
+  ensureDbFile();
+  try {
+    const mongoDb = await connectMongo();
+    if (!mongoDb) return false;
+    const remote = await loadAllFromMongo();
+    if (remote) {
+      const seed = createSeedDatabase();
+      const hydrated = {
+        ...seed,
+        ...remote,
+        otpSessions: {},
+      };
+      fs.writeFileSync(DB_PATH, JSON.stringify(hydrated, null, 2), 'utf-8');
+    }
+    console.log('[Panta Setu DB] Connected & synced with MongoDB Atlas.');
+    return true;
+  } catch (err) {
+    console.warn('[Panta Setu DB] MongoDB Atlas unavailable, using local JSON fallback:', err?.message);
+    return false;
   }
 }
 
@@ -42,10 +74,15 @@ export function writeDb(data) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf-8');
+  syncDataToMongo(data);
   return data;
 }
 
 export function resetDb() {
   const seed = createSeedDatabase();
-  return writeDb(seed);
+  fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
+  resetMongoData().catch((err) => {
+    console.error('[MongoDB Reset Error]', err?.message || err);
+  });
+  return seed;
 }

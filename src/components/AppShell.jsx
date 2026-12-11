@@ -173,28 +173,28 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F9F5]">
+    <div className="min-h-screen flex flex-col bg-[#F7F9F5] overflow-x-hidden">
       {/* GLOBAL RESPONSIVE TOP UTILITY BAR (Website Header + Mode Switcher) */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#E2EBE0] shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
           {/* Logo -> returns to First Landing Page */}
           <button
             onClick={() => {
               if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
               setStage('splash');
             }}
-            className="text-left cursor-pointer hover:opacity-90 transition"
+            className="text-left cursor-pointer hover:opacity-90 transition shrink-0"
             title="Go to First Page"
           >
             <BrandLogo size="sm" />
           </button>
 
-          {/* Desktop Role Switcher Pills */}
-          <div className="hidden lg:flex items-center gap-1 bg-[#F7F9F5] p-1 rounded-2xl border border-[#E2EBE0]">
+          {/* Navigation Role Switcher Pills (cleanly visible on tablet & desktop) */}
+          <nav className="hidden md:flex items-center gap-0.5 bg-[#F7F9F5] p-1 rounded-2xl border border-[#E2EBE0] shrink-0">
             {[
+              { id: 'buyer', label: 'Market', icon: ShoppingBag },
               { id: 'farmer', label: 'Farmer', icon: Tractor },
-              { id: 'buyer', label: 'Buyer', icon: ShoppingBag },
-              { id: 'centre', label: 'Hub CC001', icon: Building2 },
+              { id: 'centre', label: 'Hub', icon: Building2 },
               { id: 'admin', label: 'Admin', icon: ShieldCheck },
             ].map((item) => {
               const active = stage === 'app' && role === item.id;
@@ -202,29 +202,75 @@ export function AppShell() {
                 <button
                   key={item.id}
                   onClick={() => switchRoleQuick(item.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`px-2 lg:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 whitespace-nowrap transition cursor-pointer ${
                     active
                       ? 'bg-[#167A43] text-white shadow-xs'
                       : 'text-[#5C6B5C] hover:text-[#202820]'
                   }`}
                 >
                   <item.icon className="w-3.5 h-3.5" />
-                  {item.label}
+                  <span>{item.label}</span>
                 </button>
               );
             })}
-          </div>
+          </nav>
 
-          {/* Right Controls: API Status + Auth + Language + Desktop View Switcher */}
-          <div className="flex items-center gap-2">
+          {/* Right Controls: Hidden Google Translate engine + Clean Language Select + Auth + View Switcher */}
+          <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+            <div className="sr-only" aria-hidden="true">
+              <GoogleTranslateWidget />
+            </div>
+
+            {!isPhoneFrame && (
+              <div
+                className="relative inline-flex items-center bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] rounded-xl px-2.5 py-1.5 transition"
+                title="Change language (Google Translate)"
+              >
+                <Languages className="w-3.5 h-3.5 text-[#167A43] shrink-0 mr-1.5" />
+                <select
+                  aria-label="Language"
+                  value={googleLang}
+                  onChange={(e) => changeLanguage(e.target.value)}
+                  className="appearance-none bg-transparent text-xs font-bold text-[#167A43] pr-4 outline-none cursor-pointer"
+                >
+                  {SUPPORTED_LANGUAGES.map((langOpt) => (
+                    <option key={langOpt.code} value={langOpt.code}>
+                      {langOpt.native}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#167A43] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+              </div>
+            )}
+
+            <button
+              onClick={syncFromBackend}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer whitespace-nowrap ${
+                apiStatus === 'connected'
+                  ? 'bg-[#EAF6EE] border-[#39A96B]/40 text-[#167A43]'
+                  : 'bg-amber-50 border-amber-300 text-amber-800'
+              }`}
+              title={
+                apiStatus === 'connected'
+                  ? 'Express API Connected — click to re-sync'
+                  : 'Offline cache mode — click to reconnect'
+              }
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  apiStatus === 'connected' ? 'bg-[#39A96B]' : 'bg-amber-500'
+                }`}
+              />
+              <span className="hidden xl:inline">
+                {apiStatus === 'connected' ? 'API Live' : 'Offline'}
+              </span>
+            </button>
+
             {authUser ? (
-              <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-[#EAF6EE] border border-[#39A96B]/40 text-xs">
-                <User className="w-3.5 h-3.5 text-[#167A43]" />
-                <span className="font-extrabold text-[#167A43] max-w-[110px] truncate hidden sm:inline">
+              <div className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-xl bg-[#EAF6EE] border border-[#39A96B]/40 text-xs">
+                <User className="w-3.5 h-3.5 text-[#167A43] shrink-0" />
+                <span className="font-extrabold text-[#167A43] max-w-[96px] truncate hidden sm:inline">
                   {authUser.name}
-                </span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-white text-[#167A43] uppercase hidden md:inline">
-                  {authUser.role}
                 </span>
                 <button
                   onClick={logout}
@@ -240,7 +286,7 @@ export function AppShell() {
                   if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
                   setStage('login');
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EAF6EE] hover:bg-[#d8efe0] border border-[#39A96B]/40 text-[#167A43] text-xs font-extrabold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#167A43] hover:bg-[#0B4D25] text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shadow-xs"
                 title="Sign in with portal credentials"
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -248,97 +294,46 @@ export function AppShell() {
               </button>
             )}
 
-            <button
-              onClick={syncFromBackend}
-              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-                apiStatus === 'connected'
-                  ? 'bg-[#EAF6EE] border-[#39A96B]/40 text-[#167A43]'
-                  : 'bg-amber-50 border-amber-300 text-amber-800'
-              }`}
-              title="Click to re-sync with Express Backend API"
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  apiStatus === 'connected' ? 'bg-[#39A96B]' : 'bg-amber-500'
-                }`}
-              />
-              {apiStatus === 'connected' ? 'API Live' : 'Local Cache'}
-            </button>
-
-            <button
-              onClick={() => {
-                if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
-                setStage('splash');
-              }}
-              className={`hidden sm:inline-flex px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                stage !== 'app' && !isScreensBoard && !isTranslatePage
-                  ? 'bg-[#EAF6EE] border-[#39A96B] text-[#167A43]'
-                  : 'bg-white border-[#E2EBE0] text-[#5C6B5C] hover:text-[#167A43]'
-              }`}
-            >
-              First Page
-            </button>
-
             {!isInstalled && (
               <button
                 onClick={handleInstallApp}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#167A43] hover:bg-[#0B4D25] text-white text-xs font-bold transition cursor-pointer"
-                title="Install Panta Setu from Chrome"
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#EAF6EE] border border-[#E2EBE0] text-[#167A43] text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                title="Install Panta Setu App"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Install App</span>
+                <span>Install</span>
               </button>
             )}
 
-            <div
-              className={`gt-header-pill px-2.5 py-1 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] flex items-center gap-1.5 transition ${
-                isPhoneFrame ? 'hidden' : ''
-              }`}
-              title="Translate this page"
-            >
-              <Languages className="w-3.5 h-3.5 text-[#167A43] shrink-0" />
-              <GoogleTranslateWidget />
-            </div>
-
-            {/* Web vs Mobile App Frame vs 24-Screen UI/UX Switcher */}
-            <div className="inline-flex bg-[#F7F9F5] p-1 rounded-xl border border-[#E2EBE0]">
+            {/* Clean Web vs Mobile Preview Toggle */}
+            <div className="inline-flex bg-[#F7F9F5] p-0.5 rounded-xl border border-[#E2EBE0]">
               <button
                 onClick={() => setViewMode('responsive')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                   viewMode === 'responsive' ? 'bg-[#167A43] text-white' : 'text-[#5C6B5C]'
                 }`}
-                title="Responsive Website View"
+                title="Website View"
               >
                 <Monitor className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Web</span>
+                <span className="hidden lg:inline">Web</span>
               </button>
               <button
                 onClick={() => setViewMode('mobile-frame')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
+                className={`px-2 lg:px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                   viewMode === 'mobile-frame' ? 'bg-[#167A43] text-white' : 'text-[#5C6B5C]'
                 }`}
-                title="Mobile App Phone Preview"
+                title="Mobile App Preview"
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Mobile App</span>
-              </button>
-              <button
-                onClick={() => setViewMode('screens')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer transition ${
-                  viewMode === 'screens' ? 'bg-[#167A43] text-white' : 'text-[#5C6B5C]'
-                }`}
-                title="All 24 UI/UX Screens Blueprint"
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">24 Screens</span>
+                <span className="hidden lg:inline">Mobile</span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Tablet/Mobile Quick Role Strip when inside App */}
+        {/* Mobile Quick Role Strip when inside App (< 768px) */}
         {stage === 'app' && (
-          <div className="lg:hidden border-t border-[#F0F4EE] bg-white px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="md:hidden border-t border-[#F0F4EE] bg-white px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {[
               { id: 'farmer', label: 'Farmer' },
               { id: 'buyer', label: 'Buyer' },
@@ -395,7 +390,7 @@ export function AppShell() {
             </div>
 
             {/* Phone Scrollable Viewport */}
-            <div className="flex-1 overflow-y-auto no-scrollbar">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar phone-preview-scope">
               <div className={stage === 'app' ? 'p-3.5 pb-24' : 'h-full'}>
                 {renderMainPortal()}
               </div>
@@ -471,6 +466,44 @@ export function AppShell() {
           >
             {renderMainPortal()}
           </div>
+
+          {/* Clean Website Footer (Responsive Web mode) */}
+          {stage !== 'splash' && !isScreensBoard && (
+            <footer className="hidden md:block border-t border-[#E2EBE0] bg-white mt-auto">
+              <div className="max-w-7xl mx-auto px-6 py-4 md:pr-48 flex flex-wrap items-center justify-between gap-3 text-xs text-[#5C6B5C]">
+                <div className="flex items-center gap-2 font-semibold text-[#202820]">
+                  <span className="w-2 h-2 rounded-full bg-[#39A96B]" />
+                  <span>Panta Setu — Direct Farm-to-Market Agriculture Platform</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 font-bold">
+                  <button
+                    onClick={() => switchRoleQuick('buyer')}
+                    className="hover:text-[#167A43] cursor-pointer"
+                  >
+                    Marketplace
+                  </button>
+                  <button
+                    onClick={() => switchRoleQuick('farmer')}
+                    className="hover:text-[#167A43] cursor-pointer"
+                  >
+                    Farmer Portal
+                  </button>
+                  <button
+                    onClick={() => setViewMode('translate')}
+                    className="hover:text-[#167A43] cursor-pointer"
+                  >
+                    Translate
+                  </button>
+                  <button
+                    onClick={() => setViewMode('screens')}
+                    className="hover:text-[#167A43] cursor-pointer"
+                  >
+                    24 UI/UX Screens
+                  </button>
+                </div>
+              </div>
+            </footer>
+          )}
 
           {/* Mobile Viewport Fixed Bottom App Bar (< 768px) */}
           {stage === 'app' && !isScreensBoard && !isTranslatePage && (

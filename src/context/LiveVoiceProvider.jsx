@@ -49,6 +49,8 @@ export function LiveVoiceProvider({ children }) {
     navigateByVoice,
     resetDemoData,
     showToast,
+    authUser,
+    setStage,
   } = useApp();
 
   const savedChat = loadChatState();
@@ -89,6 +91,7 @@ export function LiveVoiceProvider({ children }) {
     allMarketplaceSupply,
     speechLang,
     voiceOutput,
+    authUser,
   };
 
   // Persist chat thread + whether live session was active if user closes tab/app
@@ -160,6 +163,13 @@ export function LiveVoiceProvider({ children }) {
 
     const act = targetMsg.pendingAction;
     const ctx = contextRef.current;
+
+    if (!ctx.authUser) {
+      showToast('Please sign in first to confirm and execute portal actions', 'error');
+      setLiveChatOpen(false);
+      setStage('login');
+      return;
+    }
 
     if (act.type === 'sell_crop') {
       const cat = CROP_CATALOG.find((c) => c.id === act.data.cropId) || CROP_CATALOG[0];

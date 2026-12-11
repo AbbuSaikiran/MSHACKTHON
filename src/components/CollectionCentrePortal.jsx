@@ -10,6 +10,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { CropImage } from './CropImage';
 
 export function CollectionCentrePortal() {
   const { centreTab, setCentreTab, deliveries, verifyDelivery, inventory, dispatchInventory, orders } =
@@ -103,7 +104,12 @@ export function CollectionCentrePortal() {
                   className="p-3.5 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-2xl">{del.emoji}</span>
+                    <CropImage
+                      cropId={del.cropId}
+                      emoji={del.emoji}
+                      alt={del.cropName}
+                      className="w-11 h-11 rounded-xl border border-[#E2EBE0]"
+                    />
                     <div>
                       <div className="font-extrabold text-sm text-[#202820]">{del.cropName}</div>
                       <div className="text-xs text-[#5C6B5C]">
@@ -183,7 +189,12 @@ export function CollectionCentrePortal() {
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">{del.emoji}</span>
+                    <CropImage
+                      cropId={del.cropId}
+                      emoji={del.emoji}
+                      alt={del.cropName}
+                      className="w-12 h-12 rounded-xl border border-[#E2EBE0]"
+                    />
                     <div>
                       <div className="text-xs font-bold text-[#167A43]">{del.id} • Order #{del.orderId}</div>
                       <div className="font-extrabold text-base text-[#202820]">{del.farmerName}</div>
@@ -227,7 +238,12 @@ export function CollectionCentrePortal() {
                 className="p-4 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3">
-                  <span className="text-3xl">{item.emoji}</span>
+                  <CropImage
+                    cropId={item.cropId}
+                    emoji={item.emoji}
+                    alt={item.cropName}
+                    className="w-12 h-12 rounded-xl border border-[#E2EBE0]"
+                  />
                   <div>
                     <div className="font-extrabold text-base text-[#202820]">{item.cropName}</div>
                     <div className="text-sm font-bold text-[#167A43]">

@@ -1,10 +1,13 @@
 import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
+import { rateLimit } from 'express-rate-limit';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { readDb, resetDb, writeDb } from './db.js';
+import { initDb, readDb, resetDb, writeDb } from './db.js';
+import { loadRootEnv } from './env.js';
+import { getMongoSummary } from './mongo.js';
 import { CROP_CATALOG } from './seedData.js';
 import { GoogleGenAI } from '@google/genai';
 import { analyzeMultilingualTurn } from './multilingualVoice.js';
@@ -14,27 +17,16 @@ import {
   PRETRAINED_LANGUAGE_PROFILES,
 } from './multilingualTraining.js';
 import { extractAndTranslateImage, translateTextWithFallback } from './translator.js';
+import {
+  normalizeIndianPhone,
+  sendPhoneOtp,
+  TwilioVerifyError,
+  verifyPhoneOtp,
+} from './twilioVerify.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load root .env automatically without external dependencies
-function loadRootEnv() {
-  const envPath = path.join(__dirname, '..', '.env');
-  if (!fs.existsSync(envPath)) return;
-  const lines = fs.readFileSync(envPath, 'utf-8').split(/\r?\n/);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eqIdx = trimmed.indexOf('=');
-    if (eqIdx === -1) continue;
-    const key = trimmed.slice(0, eqIdx).trim();
-    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
-    if (key && !process.env[key]) {
-      process.env[key] = val;
-    }
-  }
-}
 loadRootEnv();
 
 function hasRealKey(val) {
@@ -53,13 +45,39 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// Health check
-app.get('/api/health', (_req, res) => {
+const otpSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Too many code requests. Please try again later.' },
+});
+const otpVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: 'Too many verification attempts. Please try again later.' },
+});
+
+// Health check & MongoDB collection status
+app.get('/api/health', async (_req, res) => {
+  const dbSummary = await getMongoSummary().catch(() => ({ connected: false, dbName: 'panta_setu' }));
   res.json({
     ok: true,
     service: 'panta-setu-api',
+    mongodb: dbSummary.connected ? `connected (${dbSummary.dbName})` : 'local-json-fallback',
     timestamp: new Date().toISOString(),
   });
+});
+
+app.get('/api/db/status', async (_req, res) => {
+  const summary = await getMongoSummary().catch((err) => ({
+    connected: false,
+    error: err?.message,
+    collections: [],
+  }));
+  res.json(summary);
 });
 
 // Bootstrap all client state from persistent DB
@@ -174,40 +192,81 @@ app.post('/api/auth/register', (req, res) => {
   });
 });
 
-app.post('/api/auth/send-otp', (req, res) => {
-  const { phone } = req.body || {};
-  const cleanPhone = String(phone || '98765 43210').trim();
-  const db = readDb();
-  const otpCode = '284716';
-  db.otpSessions = db.otpSessions || {};
-  db.otpSessions[cleanPhone] = {
-    otp: otpCode,
-    createdAt: Date.now(),
-    verified: false,
-  };
-  writeDb(db);
-  res.json({
-    ok: true,
-    phone: cleanPhone,
-    demoOtp: otpCode,
-    message: `OTP sent to +91 ${cleanPhone}`,
-  });
+app.post('/api/auth/send-otp', otpSendLimiter, async (req, res) => {
+  let cleanPhone;
+  try {
+    cleanPhone = normalizeIndianPhone(req.body?.phone);
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error.message });
+  }
+
+  try {
+    await sendPhoneOtp(cleanPhone);
+    return res.json({ ok: true, phone: cleanPhone, message: 'Verification code sent by SMS.' });
+  } catch (error) {
+    if (error instanceof TwilioVerifyError && error.status === 503) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Phone OTP is not configured. Add Twilio Verify credentials to the server environment.',
+      });
+    }
+
+    console.error('Twilio Verify send failed:', {
+      status: error.status || 'network error',
+      code: error.providerCode || 'unknown',
+    });
+    const status = error.status === 429 ? 429 : 502;
+    const message = status === 429
+      ? 'SMS rate limit reached. Please wait before requesting another code.'
+      : 'Unable to send SMS right now. Check Twilio configuration and SMS permissions.';
+    return res.status(status).json({ ok: false, error: message });
+  }
 });
 
-app.post('/api/auth/verify-otp', (req, res) => {
+app.post('/api/auth/verify-otp', otpVerifyLimiter, async (req, res) => {
   const { phone, otp } = req.body || {};
-  const cleanPhone = String(phone || '98765 43210').trim();
+  let cleanPhone;
+  try {
+    cleanPhone = normalizeIndianPhone(phone);
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error.message });
+  }
+  const code = String(otp || '').trim();
+  if (!/^\d{6}$/.test(code)) {
+    return res.status(400).json({ ok: false, error: 'Enter the six-digit verification code.' });
+  }
+
+  let valid;
+  try {
+    valid = await verifyPhoneOtp(cleanPhone, code);
+  } catch (error) {
+    if (error instanceof TwilioVerifyError && error.status === 503) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Phone OTP is not configured. Add Twilio Verify credentials to the server environment.',
+      });
+    }
+    if (error.status === 404) {
+      return res.status(400).json({ ok: false, error: 'This code is invalid or has expired. Request a new code.' });
+    }
+
+    console.error('Twilio Verify check failed:', {
+      status: error.status || 'network error',
+      code: error.providerCode || 'unknown',
+    });
+    const status = error.status === 429 ? 429 : 502;
+    const message = status === 429
+      ? 'Too many verification attempts. Please wait before trying again.'
+      : 'Unable to verify the code right now. Please try again.';
+    return res.status(status).json({ ok: false, error: message });
+  }
+
+  if (!valid) {
+    return res.status(400).json({ ok: false, error: 'Invalid verification code. Please try again.' });
+  }
+
   const normPhone = normalizePhone(cleanPhone);
   const db = readDb();
-  const session = db.otpSessions?.[cleanPhone];
-  const valid = String(otp || '').trim() === (session?.otp || '284716');
-  if (!valid) {
-    return res.status(400).json({ ok: false, error: 'Invalid OTP code. Try 284716.' });
-  }
-  if (session) {
-    session.verified = true;
-    writeDb(db);
-  }
   const matchedAcc = (db.accounts || []).find((u) => normalizePhone(u.phone) === normPhone);
   res.json({
     ok: true,
@@ -462,9 +521,9 @@ app.get('/api/orders', (_req, res) => {
 });
 
 app.post('/api/orders', (req, res) => {
-  const { crop, quantityKg, avgPrice, farmersCount, farmerNames } = req.body || {};
+  const { crop, quantityKg, avgPrice, farmersCount, farmerNames, buyerName } = req.body || {};
   const db = readDb();
-  const newId = `ORD${Math.floor(10910 + Math.random() * 890)}`;
+  const newId = `ORD${Date.now().toString().slice(-6)}`;
   const qty = Number(quantityKg) || 1000;
   const price = Number(avgPrice) || 18;
 
@@ -479,7 +538,7 @@ app.post('/api/orders', (req, res) => {
     totalAmount: Math.round(qty * price),
     farmerName: farmerNames || 'Ramesh & 2 Farmers',
     farmersCount: farmersCount || 1,
-    buyerName: 'Srinivas Garu',
+    buyerName: String(buyerName || '').trim() || 'Srinivas Garu',
     location: crop?.location || 'Vijayawada',
     centreId: 'CC001',
     status: 'Pending',
@@ -829,6 +888,19 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
+await initDb();
+
+const server = app.listen(PORT, () => {
   console.log(`Panta Setu Backend API running on http://localhost:${PORT}`);
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `[Panta Setu API] Port ${PORT} is already in use. Stop the existing process or set PORT in .env before restarting.`
+    );
+    process.exit(1);
+  }
+  console.error('[Panta Setu API] Server error:', err);
+  process.exit(1);
 });
