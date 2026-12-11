@@ -8,6 +8,11 @@ import { readDb, resetDb, writeDb } from './db.js';
 import { CROP_CATALOG } from './seedData.js';
 import { GoogleGenAI } from '@google/genai';
 import { analyzeMultilingualTurn } from './multilingualVoice.js';
+import {
+  buildPretrainedGeminiSystemPrompt,
+  MULTILINGUAL_FEW_SHOT_EXAMPLES,
+  PRETRAINED_LANGUAGE_PROFILES,
+} from './multilingualTraining.js';
 import { extractAndTranslateImage, translateTextWithFallback } from './translator.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -216,37 +221,67 @@ app.post('/api/live/token', async (_req, res) => {
   }
 });
 
-// Multilingual Live Voice Analysis + Regeneration Turn (Gemini-enhanced or instant local fallback)
+// Pre-trained Multilingual AI Profile & Self-Test Benchmark
+app.get('/api/ai/training-profile', (_req, res) => {
+  res.json({
+    ok: true,
+    languagesCount: Object.keys(PRETRAINED_LANGUAGE_PROFILES).length,
+    languages: Object.values(PRETRAINED_LANGUAGE_PROFILES).map(({ code, bcp47, name, native }) => ({
+      code,
+      bcp47,
+      name,
+      native,
+    })),
+    fewShotExamplesCount: MULTILINGUAL_FEW_SHOT_EXAMPLES.length,
+    geminiPretrained: hasRealKey(process.env.GEMINI_API_KEY),
+  });
+});
+
+app.post('/api/ai/test-multilingual', (_req, res) => {
+  const results = MULTILINGUAL_FEW_SHOT_EXAMPLES.map((ex) => {
+    const out = analyzeMultilingualTurn({
+      transcript: ex.utterance,
+      mode: ex.expected.intent === 'buy_crop' ? 'buyer' : 'farmer',
+    });
+    return {
+      lang: ex.lang,
+      detectedLang: out.detectedLanguage.code,
+      intent: out.intent,
+      crop: out.extracted?.name || null,
+      quantity: out.extracted?.quantity || out.extracted?.quantityKg || null,
+      navTarget: out.navigationTarget?.label || null,
+      reply: out.regeneratedReply,
+      passed: out.detectedLanguage.code === ex.lang && out.intent === ex.expected.intent,
+    };
+  });
+  res.json({
+    total: results.length,
+    passedCount: results.filter((r) => r.passed).length,
+    results,
+  });
+});
+
+// Multilingual Live Voice Analysis + Regeneration Turn (Pre-trained Gemini + instant local fallback)
 app.post('/api/ai/live-turn', async (req, res) => {
   const { transcript = '', mode = 'farmer', currentContext = {} } = req.body || {};
   const baseline = analyzeMultilingualTurn({ transcript, mode, currentContext });
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!hasRealKey(apiKey) || !transcript.trim()) {
-    return res.json({ ...baseline, engine: 'hybrid-local' });
+    return res.json({ ...baseline, engine: 'pretrained-hybrid-local' });
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
+    const systemPrompt = buildPretrainedGeminiSystemPrompt(mode, currentContext);
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
-      contents: `You are Panta Setu Voice Navigation & Agri AI.
-Current UI context: ${JSON.stringify(currentContext)}.
-User utterance: "${transcript}".
-Mode: ${mode}.
+      contents: `${systemPrompt}
 
-Available navigation targets:
-- stage: "splash" | "language" | "login" | "otp" | "role"
-- viewMode: "responsive" | "mobile-frame" | "screens" | "translate"
-- role + tab:
-  * farmer: "home" | "crops" | "voice" | "orders" | "profile"
-  * buyer: "home" | "search" (flowStep: "browse"|"confirm-req"|"matching"|"place-order") | "voice" | "orders" | "profile"
-  * centre: "home" | "receiving" | "inventory" | "orders"
-  * admin: "overview" | "users" | "crops" | "orders" | "reports"
-
+Now analyze this user utterance: "${transcript}".
 Return STRICT JSON:
 {
-  "detectedLanguage": { "code": "te|hi|ta|kn|en", "bcp47": "te-IN|hi-IN|ta-IN|kn-IN|en-IN", "name": "Telugu|Hindi|Tamil|Kannada|English", "native": "..." },
+  "detectedLanguage": { "code": "te|hi|ta|kn|mr|ml|bn|gu|pa|or|ur|en", "bcp47": "te-IN|hi-IN|ta-IN|kn-IN|mr-IN|ml-IN|bn-IN|gu-IN|pa-IN|or-IN|ur-IN|en-IN", "name": "...", "native": "..." },
   "intent": "navigate|sell_crop|buy_crop|sensitive_action",
   "requiresConfirmation": false,
   "navigationTarget": null or { "role": "...", "tab": "...", "flowStep": "...", "stage": "...", "viewMode": "...", "label": "Human readable step name" },
@@ -267,10 +302,10 @@ Return STRICT JSON:
       navigationTarget: baseline.navigationTarget || parsed.navigationTarget || null,
       confidence: parsed.confidence || baseline.confidence,
       regeneratedReply: parsed.regeneratedReply || baseline.regeneratedReply,
-      engine: 'gemini-live-nlp',
+      engine: 'gemini-pretrained-multilingual',
     });
   } catch {
-    return res.json({ ...baseline, engine: 'hybrid-local' });
+    return res.json({ ...baseline, engine: 'pretrained-hybrid-local' });
   }
 });
 

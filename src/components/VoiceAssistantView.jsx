@@ -31,6 +31,13 @@ const VOICE_LANG_OPTIONS = [
   { code: 'hi-IN', short: 'हिन्दी', label: 'Hindi' },
   { code: 'ta-IN', short: 'தமிழ்', label: 'Tamil' },
   { code: 'kn-IN', short: 'ಕನ್ನಡ', label: 'Kannada' },
+  { code: 'mr-IN', short: 'मराठी', label: 'Marathi' },
+  { code: 'ml-IN', short: 'മലയാളം', label: 'Malayalam' },
+  { code: 'bn-IN', short: 'বাংলা', label: 'Bengali' },
+  { code: 'gu-IN', short: 'ગુજરાતી', label: 'Gujarati' },
+  { code: 'pa-IN', short: 'ਪੰਜਾਬੀ', label: 'Punjabi' },
+  { code: 'or-IN', short: 'ଓଡ଼ିଆ', label: 'Odia' },
+  { code: 'ur-IN', short: 'اردو', label: 'Urdu' },
   { code: 'en-IN', short: 'EN', label: 'English' },
 ];
 
@@ -52,6 +59,16 @@ const MULTILINGUAL_SAMPLES = {
       transcript: 'குண்டூரில் 250 கிலோ மிளகாய் கிலோ 60 ரூபாய்க்கு விற்க வேண்டும்.',
     },
     {
+      label: 'Bengali • 300 kg Rice @ ₹36',
+      langCode: 'bn-IN',
+      transcript: 'আমি 300 কেজি চাল 36 টাকা দরে বিক্রি করতে চাই।',
+    },
+    {
+      label: 'Punjabi • 800 kg Potato @ ₹17',
+      langCode: 'pa-IN',
+      transcript: 'ਮੈਂ 800 ਕਿਲੋ ਆਲੂ 17 ਰੁਪਏ ਪ੍ਰਤੀ ਕਿਲੋ ਵੇਚਣਾ ਚਾਹੁੰਦਾ ਹਾਂ।',
+    },
+    {
       label: 'Voice Nav • Open My Orders',
       langCode: 'en-IN',
       transcript: 'Open my orders screen',
@@ -69,9 +86,19 @@ const MULTILINGUAL_SAMPLES = {
       transcript: 'నాకు విజయవాడ దగ్గర 1 టన్ను ఉల్లిపాయలు కావాలి.',
     },
     {
-      label: 'Hindi • 500 kg Red Chilli',
-      langCode: 'hi-IN',
-      transcript: 'मुझे गुंटूर से 500 किलो लाल मिर्च चाहिए।',
+      label: 'Kannada • 1000 kg Potato',
+      langCode: 'kn-IN',
+      transcript: 'ನನಗೆ ವಿಜಯವಾಡ ಹತ್ತಿರ 1000 ಕೆಜಿ ಆಲೂಗಡ್ಡೆ ಬೇಕು.',
+    },
+    {
+      label: 'Gujarati • 500 kg Tomato',
+      langCode: 'gu-IN',
+      transcript: 'મને વિજયવાડા પાસે 500 કિલો ટામેટા જોઈએ છે.',
+    },
+    {
+      label: 'Marathi • Open My Crops',
+      langCode: 'mr-IN',
+      transcript: 'माझी पिके दाखवा',
     },
     {
       label: 'Voice Nav • Go to Collection Hub',
@@ -694,10 +721,15 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
     <div className="max-w-xl mx-auto bg-white rounded-3xl border border-[#E2EBE0] shadow-sm p-5 sm:p-6 text-center space-y-5 animate-fade-up">
       {/* Live AI Engine & Device Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F0F4EE]">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF6EE] text-[#167A43] text-[11px] font-extrabold">
-          <Sparkles className="w-3.5 h-3.5" />
-          {liveEngineLabel}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF6EE] text-[#167A43] text-[11px] font-extrabold">
+            <Sparkles className="w-3.5 h-3.5" />
+            {liveEngineLabel}
+          </span>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF7E6] border border-[#F4B942]/50 text-amber-900 text-[10px] font-bold">
+            12 Languages Pre-Trained
+          </span>
+        </div>
 
         <div className="flex items-center gap-1.5">
           <button

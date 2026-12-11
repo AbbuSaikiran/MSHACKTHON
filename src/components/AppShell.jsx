@@ -196,20 +196,6 @@ export function AppShell() {
               First Page
             </button>
 
-            {/* Dedicated Translate Page Button */}
-            <button
-              onClick={() => setViewMode(isTranslatePage ? 'responsive' : 'translate')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
-                isTranslatePage
-                  ? 'bg-[#4285F4] border-[#4285F4] text-white shadow-xs'
-                  : 'bg-[#E8F0FE] border-[#4285F4]/30 text-[#1A73E8] hover:bg-[#d2e3fc]'
-              }`}
-              title="Open dedicated Google Translate-style page"
-            >
-              <Languages className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Translate</span>
-            </button>
-
             {/* Google Translate Element Pill (in place of the English dropdown) */}
             <div
               className="gt-header-pill px-2.5 py-1 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] flex items-center gap-1.5 transition"
