@@ -16,6 +16,16 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request('/api/health'),
   bootstrap: () => request('/api/bootstrap'),
+  loginWithCredentials: (identifier, password) =>
+    request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    }),
+  registerAccount: (payload) =>
+    request('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   sendOtp: (phone) =>
     request('/api/auth/send-otp', { method: 'POST', body: JSON.stringify({ phone }) }),
   verifyOtp: (phone, otp) =>

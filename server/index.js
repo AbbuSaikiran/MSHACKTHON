@@ -75,12 +75,109 @@ app.get('/api/bootstrap', (_req, res) => {
   });
 });
 
-// Auth: Send & Verify OTP
+// Auth: Real Credential Login & Registration + OTP
+function sanitizeUser(acc) {
+  return {
+    id: acc.id,
+    name: acc.name,
+    email: acc.email,
+    phone: acc.phone,
+    role: acc.role,
+    location: acc.location,
+  };
+}
+
+function normalizePhone(val = '') {
+  return String(val).replace(/\D/g, '').slice(-10);
+}
+
+app.post('/api/auth/login', (req, res) => {
+  const { identifier = '', password = '' } = req.body || {};
+  const idClean = String(identifier).trim().toLowerCase();
+  const phoneClean = normalizePhone(identifier);
+  const passClean = String(password);
+
+  if (!idClean || !passClean) {
+    return res.status(400).json({ ok: false, error: 'Email/Phone and password are required.' });
+  }
+
+  const db = readDb();
+  const acc = (db.accounts || []).find(
+    (u) =>
+      (u.email?.toLowerCase() === idClean || (phoneClean && normalizePhone(u.phone) === phoneClean)) &&
+      u.passwordHash === passClean
+  );
+
+  if (!acc) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Invalid credentials. Access denied — check your Email/Phone or Password.',
+    });
+  }
+
+  res.json({
+    ok: true,
+    token: `ps_auth_${Buffer.from(`${acc.id}:${acc.role}`).toString('base64')}`,
+    user: sanitizeUser(acc),
+  });
+});
+
+app.post('/api/auth/register', (req, res) => {
+  const { name = '', email = '', phone = '', password = '', role = 'buyer', location = 'Vijayawada' } =
+    req.body || {};
+  const cleanEmail = String(email).trim().toLowerCase();
+  const cleanPhone = normalizePhone(phone);
+  if (!String(name).trim() || (!cleanEmail && !cleanPhone) || String(password).length < 4) {
+    return res
+      .status(400)
+      .json({ ok: false, error: 'Name, Email or 10-digit Phone, and Password (min 4 chars) are required.' });
+  }
+
+  const db = readDb();
+  db.accounts = db.accounts || [];
+  const exists = db.accounts.find(
+    (u) =>
+      (cleanEmail && u.email?.toLowerCase() === cleanEmail) ||
+      (cleanPhone && normalizePhone(u.phone) === cleanPhone)
+  );
+  if (exists) {
+    return res.status(409).json({ ok: false, error: 'An account with this email or phone already exists.' });
+  }
+
+  const newAcc = {
+    id: `USR-${Math.floor(10 + Math.random() * 89)}`,
+    name: String(name).trim(),
+    email: cleanEmail || `${cleanPhone}@pantasetu.in`,
+    phone: cleanPhone || '9000000000',
+    passwordHash: String(password),
+    role: ['farmer', 'buyer', 'centre', 'admin'].includes(role) ? role : 'buyer',
+    location: String(location).trim() || 'Vijayawada',
+  };
+  db.accounts.push(newAcc);
+  db.adminUsers = db.adminUsers || [];
+  db.adminUsers.unshift({
+    id: newAcc.id,
+    name: newAcc.name,
+    role: newAcc.role,
+    email: newAcc.email,
+    location: newAcc.location,
+    phone: newAcc.phone,
+    verified: true,
+    cropsCount: 0,
+  });
+  writeDb(db);
+
+  res.status(201).json({
+    ok: true,
+    token: `ps_auth_${Buffer.from(`${newAcc.id}:${newAcc.role}`).toString('base64')}`,
+    user: sanitizeUser(newAcc),
+  });
+});
+
 app.post('/api/auth/send-otp', (req, res) => {
   const { phone } = req.body || {};
   const cleanPhone = String(phone || '98765 43210').trim();
   const db = readDb();
-  // Keep deterministic demo OTP 284716 so the UI demo flow always works smoothly
   const otpCode = '284716';
   db.otpSessions = db.otpSessions || {};
   db.otpSessions[cleanPhone] = {
@@ -100,6 +197,7 @@ app.post('/api/auth/send-otp', (req, res) => {
 app.post('/api/auth/verify-otp', (req, res) => {
   const { phone, otp } = req.body || {};
   const cleanPhone = String(phone || '98765 43210').trim();
+  const normPhone = normalizePhone(cleanPhone);
   const db = readDb();
   const session = db.otpSessions?.[cleanPhone];
   const valid = String(otp || '').trim() === (session?.otp || '284716');
@@ -110,10 +208,12 @@ app.post('/api/auth/verify-otp', (req, res) => {
     session.verified = true;
     writeDb(db);
   }
+  const matchedAcc = (db.accounts || []).find((u) => normalizePhone(u.phone) === normPhone);
   res.json({
     ok: true,
     token: `ps_token_${Buffer.from(cleanPhone).toString('base64')}`,
     phone: cleanPhone,
+    user: matchedAcc ? sanitizeUser(matchedAcc) : null,
   });
 });
 

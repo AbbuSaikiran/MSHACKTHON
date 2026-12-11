@@ -5,6 +5,9 @@ import {
   Building2,
   Check,
   Globe,
+  KeyRound,
+  Lock,
+  Mail,
   Mic,
   ShieldCheck,
   ShoppingBag,
@@ -12,10 +15,18 @@ import {
   Sprout,
   Tractor,
   TrendingUp,
+  UserPlus,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BrandLogo } from './BrandLogo';
 import { SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
+
+const DEMO_CREDENTIALS = [
+  { role: 'farmer', label: 'Farmer', id: 'ramesh@pantasetu.in', pass: 'farmer123' },
+  { role: 'buyer', label: 'Buyer', id: 'srinivas@pantasetu.in', pass: 'buyer123' },
+  { role: 'centre', label: 'Hub CC001', id: 'hub@pantasetu.in', pass: 'hub123' },
+  { role: 'admin', label: 'Admin', id: 'admin@pantasetu.in', pass: 'admin123' },
+];
 
 export function OnboardingFlow() {
   const {
@@ -27,6 +38,8 @@ export function OnboardingFlow() {
     t,
     phone,
     setPhone,
+    loginWithCredentials,
+    registerAccount,
     sendLoginOtp,
     verifyLoginOtp,
     role,
@@ -36,6 +49,21 @@ export function OnboardingFlow() {
     setViewMode,
     showToast,
   } = useApp();
+
+  const [authMode, setAuthMode] = useState('credentials'); // 'credentials' | 'register' | 'otp'
+  const [identifier, setIdentifier] = useState('ramesh@pantasetu.in');
+  const [password, setPassword] = useState('farmer123');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [regForm, setRegForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'buyer',
+    location: 'Vijayawada',
+  });
 
   const [otp, setOtp] = useState(['2', '8', '4', '7', '1', '6']);
   const [countdown, setCountdown] = useState(24);
@@ -89,7 +117,7 @@ export function OnboardingFlow() {
           {/* Top Brand Row */}
           <div className="flex items-center justify-between gap-3">
             <BrandLogo size="md" light />
-            <div className="flex items-center gap-2">
+            {!isFrame && (
               <button
                 onClick={() => setStage('language')}
                 className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur border border-white/20 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
@@ -97,7 +125,7 @@ export function OnboardingFlow() {
                 <Globe className="w-3.5 h-3.5 text-[#F4B942]" />
                 Google Translate
               </button>
-            </div>
+            )}
           </div>
 
           {/* Center Responsive Hero (Mobile stacked vs Desktop 2-col) */}
@@ -168,34 +196,6 @@ export function OnboardingFlow() {
               </div>
             </div>
 
-            {/* Right Showcase Photo (User's Uploaded First-Page Photo) */}
-            <div className={isFrame ? '' : 'lg:col-span-6'}>
-              <div className="relative rounded-3xl overflow-hidden border-2 border-[#F4B942]/60 shadow-2xl bg-[#083B1C]">
-                <img
-                  src="/images/hero-farm.jpg"
-                  alt="Panta Setu Mobile & Field Experience"
-                  className={`w-full object-cover ${
-                    isFrame ? 'h-48' : 'h-60 sm:h-72 lg:h-[360px]'
-                  }`}
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src="/images/panta-setu-logo.jpg"
-                      alt="Logo"
-                      className="w-9 h-9 rounded-full ring-2 ring-[#F4B942] object-cover"
-                    />
-                    <div>
-                      <p className="text-xs font-bold text-white">Panta Setu Mobile & Web</p>
-                      <p className="text-[11px] text-emerald-200">Farmer • Buyer • Hub • Admin</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-[#39A96B] text-[10px] font-bold uppercase tracking-wider text-white">
-                    Live Demo
-                  </span>
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Quick Role Preview Bar */}
@@ -320,46 +320,253 @@ export function OnboardingFlow() {
           </div>
         )}
 
-        {/* 3. MOBILE LOGIN */}
+        {/* 3. CREDENTIAL LOGIN / REGISTER / OTP */}
         {stage === 'login' && (
-          <div className="p-6 space-y-6">
-            <div className="text-center space-y-2">
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="text-center space-y-1.5">
               <div className="flex justify-center">
-                <BrandLogo size="lg" />
+                <BrandLogo size="md" />
               </div>
-              <h2 className="text-xl font-extrabold text-[#202820] pt-2">{t.loginTitle}</h2>
+              <h2 className="text-xl font-extrabold text-[#202820] pt-1">{t.loginTitle}</h2>
               <p className="text-xs text-[#5C6B5C]">
-                {lang === 'en' ? 'Enter your mobile number for quick OTP login' : 'కొనసాగడానికి మీ మొబైల్ నంబర్ నమోదు చేయండి'}
+                Sign in with your verified credentials, register, or use Mobile OTP
               </p>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-[#202820] uppercase tracking-wide">
-                {t.mobileNumber}
-              </label>
-              <div className="flex items-center gap-2 p-2 rounded-2xl border-2 border-[#E2EBE0] focus-within:border-[#167A43] bg-[#F7F9F5]">
-                <span className="px-3 py-2 rounded-xl bg-white border border-[#E2EBE0] text-sm font-bold text-[#202820]">
-                  +91
-                </span>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="98765 43210"
-                  className="w-full bg-transparent px-2 py-2 text-base font-bold text-[#202820] outline-none"
-                />
-              </div>
+            {/* Auth Tabs */}
+            <div className="grid grid-cols-3 gap-1 bg-[#F7F9F5] p-1 rounded-2xl border border-[#E2EBE0] text-xs font-bold">
+              <button
+                onClick={() => {
+                  setAuthMode('credentials');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition ${
+                  authMode === 'credentials' ? 'bg-[#167A43] text-white shadow-2xs' : 'text-[#5C6B5C]'
+                }`}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Sign In
+              </button>
+              <button
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition ${
+                  authMode === 'register' ? 'bg-[#167A43] text-white shadow-2xs' : 'text-[#5C6B5C]'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Sign Up
+              </button>
+              <button
+                onClick={() => {
+                  setAuthMode('otp');
+                  setAuthError('');
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1 cursor-pointer transition ${
+                  authMode === 'otp' ? 'bg-[#167A43] text-white shadow-2xs' : 'text-[#5C6B5C]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                OTP
+              </button>
             </div>
 
-            <button
-              onClick={async () => {
-                await sendLoginOtp(phone);
-                setStage('otp');
-              }}
-              className="w-full py-3.5 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-base shadow-md shadow-[#167A43]/25 transition cursor-pointer"
-            >
-              {t.sendOtp}
-            </button>
+            {authError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+                {authError}
+              </div>
+            )}
+
+            {/* TAB 1: CREDENTIALS LOGIN */}
+            {authMode === 'credentials' && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setAuthError('');
+                  setAuthBusy(true);
+                  const res = await loginWithCredentials(identifier, password);
+                  setAuthBusy(false);
+                  if (!res.ok) setAuthError(res.error);
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="text-[11px] font-bold text-[#5C6B5C] uppercase">
+                    Email or 10-Digit Phone
+                  </label>
+                  <div className="mt-1 flex items-center gap-2 px-3 py-2.5 rounded-2xl border-2 border-[#E2EBE0] focus-within:border-[#167A43] bg-[#F7F9F5]">
+                    <Mail className="w-4 h-4 text-[#5C6B5C] shrink-0" />
+                    <input
+                      type="text"
+                      required
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="ramesh@pantasetu.in or 9876543210"
+                      className="w-full bg-transparent text-sm font-bold text-[#202820] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-[#5C6B5C] uppercase">Password</label>
+                  <div className="mt-1 flex items-center gap-2 px-3 py-2.5 rounded-2xl border-2 border-[#E2EBE0] focus-within:border-[#167A43] bg-[#F7F9F5]">
+                    <Lock className="w-4 h-4 text-[#5C6B5C] shrink-0" />
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter password"
+                      className="w-full bg-transparent text-sm font-bold text-[#202820] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm shadow-md shadow-[#167A43]/25 transition cursor-pointer disabled:opacity-60"
+                >
+                  {authBusy ? 'Verifying Credentials...' : 'Sign In to Portal'}
+                </button>
+
+                {/* Created Demo Credentials Box */}
+                <div className="p-3 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] space-y-2">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#167A43]">
+                    Created Portal Credentials (Tap to Autofill)
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {DEMO_CREDENTIALS.map((cred) => (
+                      <button
+                        key={cred.role}
+                        type="button"
+                        onClick={() => {
+                          setIdentifier(cred.id);
+                          setPassword(cred.pass);
+                          setAuthError('');
+                        }}
+                        className="p-2 rounded-xl bg-white hover:bg-[#EAF6EE] border border-[#E2EBE0] text-left transition cursor-pointer"
+                      >
+                        <div className="text-[11px] font-extrabold text-[#202820]">{cred.label}</div>
+                        <div className="text-[10px] text-[#5C6B5C] truncate">{cred.id}</div>
+                        <div className="text-[10px] font-mono text-[#167A43]">pw: {cred.pass}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {/* TAB 2: REGISTER NEW ACCOUNT */}
+            {authMode === 'register' && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setAuthError('');
+                  setAuthBusy(true);
+                  const res = await registerAccount(regForm);
+                  setAuthBusy(false);
+                  if (!res.ok) setAuthError(res.error);
+                }}
+                className="space-y-2.5"
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Full Name"
+                    value={regForm.name}
+                    onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
+                    className="px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                  />
+                  <select
+                    value={regForm.role}
+                    onChange={(e) => setRegForm({ ...regForm, role: e.target.value })}
+                    className="px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                  >
+                    <option value="buyer">Buyer</option>
+                    <option value="farmer">Farmer</option>
+                    <option value="centre">Collection Hub</option>
+                  </select>
+                </div>
+                <input
+                  type="email"
+                  required
+                  placeholder="Email address"
+                  value={regForm.email}
+                  onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-digit Phone"
+                    value={regForm.phone}
+                    onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                    className="px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                  />
+                  <input
+                    type="text"
+                    placeholder="City / Mandi"
+                    value={regForm.location}
+                    onChange={(e) => setRegForm({ ...regForm, location: e.target.value })}
+                    className="px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                  />
+                </div>
+                <input
+                  type="password"
+                  required
+                  minLength={4}
+                  placeholder="Create Password (min 4 chars)"
+                  value={regForm.password}
+                  onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold outline-none focus:border-[#167A43]"
+                />
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm cursor-pointer disabled:opacity-60"
+                >
+                  {authBusy ? 'Creating Account...' : 'Create Account & Sign In'}
+                </button>
+              </form>
+            )}
+
+            {/* TAB 3: MOBILE OTP */}
+            {authMode === 'otp' && (
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#202820] uppercase tracking-wide">
+                    {t.mobileNumber}
+                  </label>
+                  <div className="flex items-center gap-2 p-2 rounded-2xl border-2 border-[#E2EBE0] focus-within:border-[#167A43] bg-[#F7F9F5]">
+                    <span className="px-3 py-2 rounded-xl bg-white border border-[#E2EBE0] text-sm font-bold text-[#202820]">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="98765 43210"
+                      className="w-full bg-transparent px-2 py-2 text-base font-bold text-[#202820] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={async () => {
+                    await sendLoginOtp(phone);
+                    setStage('otp');
+                  }}
+                  className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm shadow-md shadow-[#167A43]/25 transition cursor-pointer"
+                >
+                  {t.sendOtp}
+                </button>
+              </div>
+            )}
 
             <p className="text-[11px] text-center text-[#5C6B5C] leading-relaxed">{t.termsNote}</p>
           </div>

@@ -22,7 +22,14 @@ export function readDb() {
   ensureDbFile();
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed.accounts || !parsed.translationHistory) {
+      const seed = createSeedDatabase();
+      if (!parsed.accounts) parsed.accounts = seed.accounts;
+      if (!parsed.translationHistory) parsed.translationHistory = seed.translationHistory;
+      writeDb(parsed);
+    }
+    return parsed;
   } catch {
     const seed = createSeedDatabase();
     writeDb(seed);

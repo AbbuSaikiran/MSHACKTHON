@@ -1,11 +1,15 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
+  ChevronDown,
   ClipboardList,
+  Download,
   Home,
   Languages,
   Layers,
   LayoutDashboard,
+  LogIn,
+  LogOut,
   Mic,
   Monitor,
   Package,
@@ -26,7 +30,7 @@ import { BuyerPortal } from './BuyerPortal';
 import { CollectionCentrePortal } from './CollectionCentrePortal';
 import { AdminPortal } from './AdminPortal';
 import { ScreenExplorerBoard } from './ScreenExplorerBoard';
-import { GoogleTranslateWidget } from './GoogleTranslateWidget';
+import { GoogleTranslateWidget, SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
 import { FloatingVoiceNav } from './FloatingVoiceNav';
 import { PersistentLiveBar } from './PersistentLiveBar';
 import { TranslatePage } from '../pages/Translate';
@@ -35,6 +39,8 @@ export function AppShell() {
   const {
     apiStatus,
     syncFromBackend,
+    googleLang,
+    changeLanguage,
     stage,
     setStage,
     role,
@@ -50,9 +56,54 @@ export function AppShell() {
     setCentreTab,
     adminTab,
     setAdminTab,
+    showToast,
     toast,
+    authUser,
+    logout,
+    cart,
   } = useApp();
 
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    setIsInstalled(standalone);
+
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) {
+      showToast('In Chrome, open the menu ⋮ and choose “Install Panta Setu”.', 'info');
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice.outcome === 'accepted') setIsInstalled(true);
+    } catch (error) {
+      console.error('App installation prompt failed:', error);
+      showToast('Could not open the install prompt. Try installing from the Chrome menu.', 'error');
+    }
+  };
   // Bottom navigation items based on active role
   const getBottomNav = () => {
     if (role === 'farmer') {
@@ -164,8 +215,39 @@ export function AppShell() {
             })}
           </div>
 
-          {/* Right Controls: API Status + Language + Desktop View Switcher */}
+          {/* Right Controls: API Status + Auth + Language + Desktop View Switcher */}
           <div className="flex items-center gap-2">
+            {authUser ? (
+              <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-[#EAF6EE] border border-[#39A96B]/40 text-xs">
+                <User className="w-3.5 h-3.5 text-[#167A43]" />
+                <span className="font-extrabold text-[#167A43] max-w-[110px] truncate hidden sm:inline">
+                  {authUser.name}
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-white text-[#167A43] uppercase hidden md:inline">
+                  {authUser.role}
+                </span>
+                <button
+                  onClick={logout}
+                  className="p-1 rounded-lg hover:bg-white text-[#5C6B5C] hover:text-red-600 transition cursor-pointer"
+                  title="Sign Out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => {
+                  if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
+                  setStage('login');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EAF6EE] hover:bg-[#d8efe0] border border-[#39A96B]/40 text-[#167A43] text-xs font-extrabold transition cursor-pointer"
+                title="Sign in with portal credentials"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
+
             <button
               onClick={syncFromBackend}
               className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
@@ -197,9 +279,21 @@ export function AppShell() {
               First Page
             </button>
 
-            {/* Google Translate Element Pill (in place of the English dropdown) */}
+            {!isInstalled && (
+              <button
+                onClick={handleInstallApp}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#167A43] hover:bg-[#0B4D25] text-white text-xs font-bold transition cursor-pointer"
+                title="Install Panta Setu from Chrome"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Install App</span>
+              </button>
+            )}
+
             <div
-              className="gt-header-pill px-2.5 py-1 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] flex items-center gap-1.5 transition"
+              className={`gt-header-pill px-2.5 py-1 rounded-xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] flex items-center gap-1.5 transition ${
+                isPhoneFrame ? 'hidden' : ''
+              }`}
               title="Translate this page"
             >
               <Languages className="w-3.5 h-3.5 text-[#167A43] shrink-0" />
@@ -276,6 +370,28 @@ export function AppShell() {
               <span>9:41</span>
               <div className="w-20 h-4 rounded-full bg-[#082412]" />
               <span>5G • 100%</span>
+            </div>
+
+            <div className="flex items-center justify-center gap-2 px-3 py-2 bg-white border-b border-[#E2EBE0] shrink-0">
+              <Languages className="w-4 h-4 text-[#167A43] shrink-0" />
+              <div className="relative w-full max-w-[272px]">
+                <select
+                  aria-label="Select language"
+                  value={googleLang === 'en' ? '' : googleLang}
+                  onChange={(event) => {
+                    changeLanguage(event.target.value);
+                  }}
+                  className="w-full appearance-none rounded-full border border-[#DDE9DD] bg-[#F7F9F5] py-2.5 pl-4 pr-10 text-sm font-bold text-[#167A43] outline-none focus:border-[#167A43]"
+                >
+                  <option value="" disabled>Select Language</option>
+                  {SUPPORTED_LANGUAGES.map((language) => (
+                    <option key={language.code} value={language.code}>
+                      {language.native}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#167A43]" />
+              </div>
             </div>
 
             {/* Phone Scrollable Viewport */}

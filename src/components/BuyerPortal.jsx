@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Award,
   Check,
   CheckCircle2,
   Circle,
@@ -8,14 +9,19 @@ import {
   Globe,
   MapPin,
   Mic,
+  Minus,
   Package,
+  Plus,
   RotateCcw,
   Search,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
   Star,
+  Trash2,
   Truck,
   User,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CROP_CATALOG, TRACKING_STEPS } from '../data/mockData';
@@ -48,15 +54,35 @@ export function BuyerPortal() {
     resetDemoData,
     phone,
     showToast,
+    authUser,
+    setStage,
+    cart,
+    addToCart,
+    updateCartQty,
+    removeFromCart,
+    clearCart,
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Crops');
+  const [sortBy, setSortBy] = useState('relevance');
+  const [showCartDrawer, setShowCartDrawer] = useState(false);
+  const [cardQtyMap, setCardQtyMap] = useState({});
   const [ratingVal, setRatingVal] = useState(5);
   const [feedbackText, setFeedbackText] = useState('');
   const [payingRzp, setPayingRzp] = useState(false);
 
+  const requireSignedInBuyer = () => {
+    if (!authUser) {
+      showToast('Please sign in with buyer credentials to complete checkout', 'error');
+      setStage('login');
+      return false;
+    }
+    return true;
+  };
+
   const handleRazorpayCheckout = async () => {
+    if (!requireSignedInBuyer()) return;
     const totalInr = Math.round(buyerRequirement.quantityKg * avgMatchedPrice);
     setPayingRzp(true);
     try {
@@ -109,8 +135,8 @@ export function BuyerPortal() {
           showToast(`Payment ₹${totalInr.toLocaleString()} verified via Razorpay!`);
         },
         prefill: {
-          name: 'Srinivas Garu',
-          contact: phone,
+          name: authUser?.name || 'Srinivas Garu',
+          contact: authUser?.phone || phone,
         },
         theme: { color: '#167A43' },
       });
@@ -181,6 +207,107 @@ export function BuyerPortal() {
     setBuyerTab('search');
   };
 
+  const handleBuyLotNow = (item, qtyKg) => {
+    setBuyerRequirement({
+      cropId: item.cropId,
+      name: item.name,
+      teName: item.teName || item.name,
+      emoji: item.emoji,
+      quantityKg: qtyKg,
+      displayQty: `${qtyKg.toLocaleString()} kg`,
+      location: item.location || 'Vijayawada',
+      buyerType: qtyKg >= 500 ? 'Wholesale' : 'Retail',
+    });
+    setSelectedSupplyIds([item.id]);
+    setBuyerFlowStep('place-order');
+    setBuyerTab('search');
+  };
+
+  const amazonResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const enriched = allMarketplaceSupply.map((item, idx) => {
+      const catEntry = CROP_CATALOG.find((c) => c.id === item.cropId);
+      const mrp = Math.max(item.price + 3, Math.round(item.price * 1.18));
+      const savePct = Math.round(((mrp - item.price) / mrp) * 100);
+      const rating = Number(item.rating || 4.7);
+      const reviewCount = ((idx + 1) * 43 + 84);
+      return {
+        ...item,
+        category: item.category || catEntry?.category || 'Vegetables',
+        color: catEntry?.color || '#EAF6EE',
+        teName: item.teName || catEntry?.teName || item.name,
+        mrp,
+        savePct,
+        rating,
+        reviewCount,
+        badge: idx === 0 ? 'Panta Setu Choice' : item.verified ? 'Assured Farm Direct' : 'Fresh Harvest',
+      };
+    });
+
+    const filtered = enriched.filter((item) => {
+      const matchesCat = selectedCategory === 'All Crops' || item.category === selectedCategory;
+      const matchesQ =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        (item.teName && item.teName.toLowerCase().includes(q)) ||
+        (item.farmerName && item.farmerName.toLowerCase().includes(q)) ||
+        (item.location && item.location.toLowerCase().includes(q));
+      return matchesCat && matchesQ;
+    });
+
+    const sorted = [...filtered];
+    if (sortBy === 'price-asc') sorted.sort((a, b) => a.price - b.price);
+    else if (sortBy === 'price-desc') sorted.sort((a, b) => b.price - a.price);
+    else if (sortBy === 'rating') sorted.sort((a, b) => b.rating - a.rating);
+    else if (sortBy === 'distance') sorted.sort((a, b) => (a.distanceKm || 99) - (b.distanceKm || 99));
+    return sorted;
+  }, [allMarketplaceSupply, searchQuery, selectedCategory, sortBy]);
+
+  const cartSubtotal = cart.reduce((sum, item) => sum + Math.round(item.price * item.qtyKg), 0);
+  const cartTotalKg = cart.reduce((sum, item) => sum + item.qtyKg, 0);
+
+  const handleCartCheckout = async (viaRazorpay = false) => {
+    if (!requireSignedInBuyer()) return;
+    if (cart.length === 0) return;
+    setPayingRzp(true);
+    try {
+      if (viaRazorpay) {
+        const rzpOrder = await api.createRazorpayOrder(cartSubtotal, `ps_cart_${Date.now()}`);
+        await api.verifyRazorpayPayment({
+          razorpay_order_id: rzpOrder.razorpayOrderId,
+          razorpay_payment_id: `pay_cart_${Date.now()}`,
+          razorpay_signature: 'demo_sig',
+        });
+      }
+      for (const item of cart) {
+        await createBuyerOrder({
+          crop: {
+            cropId: item.cropId,
+            name: item.name,
+            teName: item.teName,
+            emoji: item.emoji,
+            location: item.location,
+          },
+          quantityKg: item.qtyKg,
+          avgPrice: item.price,
+          farmersCount: 1,
+          farmerNames: item.farmerFull || item.farmerName,
+        });
+      }
+      clearCart();
+      setShowCartDrawer(false);
+      showToast(
+        viaRazorpay
+          ? `Razorpay Cart Payment ₹${cartSubtotal.toLocaleString()} confirmed!`
+          : `Placed ${cart.length} farm order(s) (₹${cartSubtotal.toLocaleString()})!`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Could not complete cart checkout', 'error');
+    } finally {
+      setPayingRzp(false);
+    }
+  };
+
   return (
     <div className="space-y-5 animate-fade-up">
       {/* BUYER HOME DASHBOARD */}
@@ -194,8 +321,12 @@ export function BuyerPortal() {
                 </div>
                 <div>
                   <p className="text-xs text-[#5C6B5C]">{t.goodMorning}</p>
-                  <h2 className="text-xl font-extrabold text-[#202820]">Srinivas Garu 👋</h2>
-                  <p className="text-xs text-[#167A43] font-semibold">Buyer • Vijayawada</p>
+                  <h2 className="text-xl font-extrabold text-[#202820]">
+                    {authUser ? authUser.name : 'Srinivas Garu (Guest)'} 👋
+                  </h2>
+                  <p className="text-xs text-[#167A43] font-semibold">
+                    {authUser ? `${authUser.role.toUpperCase()} • ${authUser.location || 'Vijayawada'}` : 'Public Marketplace Preview • Sign in to Checkout'}
+                  </p>
                 </div>
               </div>
               <button
@@ -337,65 +468,257 @@ export function BuyerPortal() {
 
           {buyerFlowStep === 'browse' && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-extrabold text-[#202820]">
-                    Browse Crops <span className="text-sm font-medium text-[#5C6B5C]">(పంటలను చూడండి)</span>
-                  </h2>
-                  <p className="text-xs text-[#5C6B5C]">Tap any crop to find AI-matched farmers near you</p>
-                </div>
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-                  {categories.map((c) => (
-                    <button
-                      key={c.key}
-                      onClick={() => setSelectedCategory(c.key)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
-                        selectedCategory === c.key
-                          ? 'bg-[#167A43] text-white border-[#167A43]'
-                          : 'bg-white text-[#5C6B5C] border-[#E2EBE0]'
-                      }`}
+              {/* Amazon-style Search + Sort + Cart Bar */}
+              <div className="bg-white rounded-3xl border border-[#E2EBE0] p-4 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-extrabold text-[#202820]">
+                      Farm Marketplace Results{' '}
+                      <span className="text-sm font-medium text-[#5C6B5C]">(తాజా పంట మార్కెట్)</span>
+                    </h2>
+                    <p className="text-xs text-[#5C6B5C]">
+                      1–{amazonResults.length} of {amazonResults.length} verified farm-direct results • Next-morning delivery via Hub CC001
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-xs font-bold text-[#202820] outline-none cursor-pointer"
                     >
-                      {c.emoji} {c.label}
+                      <option value="relevance">Sort: Featured</option>
+                      <option value="price-asc">Price: Low to High</option>
+                      <option value="price-desc">Price: High to Low</option>
+                      <option value="rating">Avg. Customer Review</option>
+                      <option value="distance">Nearest Distance</option>
+                    </select>
+
+                    <button
+                      onClick={() => setShowCartDrawer(true)}
+                      className="relative inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F4B942] hover:bg-[#e7aa2f] text-[#172817] text-xs font-extrabold shadow-xs cursor-pointer"
+                    >
+                      <ShoppingCart className="w-4 h-4" />
+                      <span>Cart ({cart.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] focus-within:border-[#167A43]">
+                    <Search className="w-4 h-4 text-[#5C6B5C] shrink-0" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search crops, farmers, or Vijayawada / Guntur hubs..."
+                      className="w-full bg-transparent py-1 text-sm outline-none text-[#202820]"
+                    />
+                    {searchQuery && (
+                      <button
+                        onClick={() => setSearchQuery('')}
+                        className="p-1 text-[#5C6B5C] hover:text-[#202820] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {categories.map((c) => (
+                      <button
+                        key={c.key}
+                        onClick={() => setSelectedCategory(c.key)}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition cursor-pointer ${
+                          selectedCategory === c.key
+                            ? 'bg-[#167A43] text-white border-[#167A43]'
+                            : 'bg-white text-[#5C6B5C] border-[#E2EBE0] hover:border-[#39A96B]'
+                        }`}
+                      >
+                        {c.emoji} {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick AI Bulk Crop Matching strip */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 border-t border-[#F0F4EE]">
+                  <span className="text-[11px] font-bold text-[#5C6B5C] shrink-0">
+                    Bulk AI Match:
+                  </span>
+                  {filteredCatalog.map((crop) => (
+                    <button
+                      key={crop.id}
+                      onClick={() => startRequirementForCrop(crop)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF6EE] hover:bg-[#d8efe0] text-[#167A43] text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                    >
+                      <span>{crop.emoji}</span>
+                      <span>{crop.name} ({crop.priceRange})</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 p-2 rounded-2xl bg-white border border-[#E2EBE0]">
-                <Search className="w-4 h-4 text-[#5C6B5C] ml-2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t.searchCropsPlaceholder}
-                  className="w-full bg-transparent py-1.5 text-sm outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-                {filteredCatalog.map((crop) => (
+              {/* Amazon-style Result Cards */}
+              {amazonResults.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-[#E2EBE0] p-10 text-center space-y-2">
+                  <div className="text-4xl">🌾</div>
+                  <div className="font-extrabold text-[#202820]">No matching farm lots found</div>
+                  <p className="text-xs text-[#5C6B5C]">Try clearing your search or switching back to All Crops.</p>
                   <button
-                    key={crop.id}
-                    onClick={() => startRequirementForCrop(crop)}
-                    className="bg-white hover:border-[#167A43] rounded-3xl border border-[#E2EBE0] p-4 text-left transition shadow-xs flex flex-col justify-between gap-3 cursor-pointer"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedCategory('All Crops');
+                    }}
+                    className="mt-2 px-4 py-2 rounded-xl bg-[#167A43] text-white text-xs font-bold cursor-pointer"
                   >
-                    <div
-                      className="w-full h-24 rounded-2xl flex items-center justify-center text-5xl"
-                      style={{ backgroundColor: crop.color }}
-                    >
-                      {crop.emoji}
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-sm text-[#202820]">{crop.name}</div>
-                      <div className="text-xs text-[#5C6B5C]">{crop.teName}</div>
-                      <div className="text-xs font-extrabold text-[#167A43] mt-1">{crop.priceRange}</div>
-                    </div>
-                    <span className="w-full py-1.5 rounded-xl bg-[#EAF6EE] text-[#167A43] text-[11px] font-bold text-center">
-                      Find Supply →
-                    </span>
+                    Reset Filters
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {amazonResults.map((item) => {
+                    const selectedQty = Math.min(
+                      item.quantity,
+                      cardQtyMap[item.id] ?? Math.min(250, item.quantity)
+                    );
+                    const fullStars = Math.round(item.rating);
+                    return (
+                      <div
+                        key={item.id}
+                        className="bg-white hover:border-[#39A96B] rounded-3xl border border-[#E2EBE0] p-4 shadow-xs flex flex-col justify-between gap-3 transition"
+                      >
+                        <div className="space-y-3">
+                          {/* Visual Banner + Choice Badge */}
+                          <div
+                            className="relative w-full h-32 rounded-2xl flex items-center justify-center text-6xl"
+                            style={{ backgroundColor: item.color }}
+                          >
+                            <span>{item.emoji}</span>
+                            <span
+                              className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                item.badge === 'Panta Setu Choice'
+                                  ? 'bg-[#172817] text-[#F4B942]'
+                                  : 'bg-[#167A43] text-white'
+                              }`}
+                            >
+                              <Award className="w-3 h-3" />
+                              {item.badge}
+                            </span>
+                            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-white/95 text-[#167A43] text-[10px] font-extrabold border border-[#E2EBE0]">
+                              {item.grade || 'Grade A'}
+                            </span>
+                          </div>
+
+                          {/* Title & Seller */}
+                          <div>
+                            <div className="font-extrabold text-base text-[#202820] leading-snug">
+                              {item.name} Fresh {item.grade || 'Grade A'} ({item.teName})
+                            </div>
+                            <div className="text-xs text-[#5C6B5C] mt-0.5 flex items-center gap-1.5">
+                              <span>Farm: <strong className="text-[#202820]">{item.farmerFull || item.farmerName}</strong></span>
+                              <span>•</span>
+                              <span className="inline-flex items-center gap-0.5">
+                                <MapPin className="w-3 h-3 text-[#167A43]" />
+                                {item.location} ({item.distanceKm || 12} km)
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Star Ratings + Reviews */}
+                          <div className="flex items-center gap-1.5 text-xs">
+                            <span className="font-extrabold text-[#202820]">{item.rating.toFixed(1)}</span>
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((s) => (
+                                <Star
+                                  key={s}
+                                  className={`w-3.5 h-3.5 ${
+                                    s <= fullStars
+                                      ? 'text-[#F4B942] fill-[#F4B942]'
+                                      : 'text-gray-200 fill-gray-200'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[#167A43] font-semibold">({item.reviewCount})</span>
+                          </div>
+
+                          {/* Amazon-style Pricing + Discount + Delivery */}
+                          <div className="space-y-1">
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              <span className="text-2xl font-black text-[#202820]">₹{item.price}</span>
+                              <span className="text-xs font-semibold text-[#5C6B5C]">/kg</span>
+                              <span className="text-xs text-[#5C6B5C] line-through">
+                                M.R.P.: ₹{item.mrp}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 text-[10px] font-extrabold">
+                                Save {item.savePct}%
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#167A43] flex items-center gap-1">
+                              <Truck className="w-3.5 h-3.5 shrink-0" />
+                              FREE Delivery Tomorrow, 6 AM via Hub CC001
+                            </div>
+                            <div className="text-[11px] text-[#5C6B5C]">
+                              In stock: <strong className="text-[#202820]">{item.quantity.toLocaleString()} kg</strong> available
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Qty selector + Add to Cart + Buy Now */}
+                        <div className="space-y-2 pt-2 border-t border-[#F0F4EE]">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[#5C6B5C] font-semibold">Order Qty (kg):</span>
+                            <div className="inline-flex items-center gap-1.5 bg-[#F7F9F5] border border-[#E2EBE0] rounded-xl px-1.5 py-1">
+                              <button
+                                onClick={() =>
+                                  setCardQtyMap((prev) => ({
+                                    ...prev,
+                                    [item.id]: Math.max(50, selectedQty - 50),
+                                  }))
+                                }
+                                className="p-1 rounded-lg hover:bg-white text-[#202820] cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-14 text-center font-extrabold text-[#202820]">
+                                {selectedQty} kg
+                              </span>
+                              <button
+                                onClick={() =>
+                                  setCardQtyMap((prev) => ({
+                                    ...prev,
+                                    [item.id]: Math.min(item.quantity, selectedQty + 50),
+                                  }))
+                                }
+                                className="p-1 rounded-lg hover:bg-white text-[#202820] cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              onClick={() => addToCart(item, selectedQty)}
+                              className="py-2.5 rounded-2xl bg-[#F4B942] hover:bg-[#e5aa30] text-[#172817] font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                              <ShoppingCart className="w-3.5 h-3.5" />
+                              Add to Cart
+                            </button>
+                            <button
+                              onClick={() => handleBuyLotNow(item, selectedQty)}
+                              className="py-2.5 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-extrabold text-xs cursor-pointer"
+                            >
+                              Buy Now →
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </>
           )}
 
@@ -672,15 +995,16 @@ export function BuyerPortal() {
                 </button>
 
                 <button
-                  onClick={() =>
+                  onClick={() => {
+                    if (!requireSignedInBuyer()) return;
                     createBuyerOrder({
                       crop: buyerRequirement,
                       quantityKg: buyerRequirement.quantityKg,
                       avgPrice: avgMatchedPrice,
                       farmersCount: selectedFarmers.length,
                       farmerNames: selectedFarmers.map((f) => f.farmerName).join(', '),
-                    })
-                  }
+                    });
+                  }}
                   className="w-full py-3 rounded-2xl bg-[#EAF6EE] hover:bg-[#d8efe0] text-[#167A43] font-bold text-xs cursor-pointer"
                 >
                   {t.confirmOrder} (Pay at Hub CC001)
@@ -693,6 +1017,128 @@ export function BuyerPortal() {
 
       {/* BUYER VOICE REQUIREMENT */}
       {buyerTab === 'voice' && <VoiceAssistantView mode="buyer" />}
+
+      {/* CART DRAWER MODAL */}
+      {showCartDrawer && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex justify-end">
+          <div className="w-full max-w-md bg-white h-full flex flex-col justify-between p-5 shadow-2xl overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2EBE0]">
+                <div className="flex items-center gap-2">
+                  <ShoppingCart className="w-5 h-5 text-[#167A43]" />
+                  <h3 className="font-extrabold text-lg text-[#202820]">
+                    Your Farm Cart ({cart.length})
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setShowCartDrawer(false)}
+                  className="p-2 rounded-full bg-[#F7F9F5] hover:bg-[#E2EBE0] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {cart.length === 0 ? (
+                <div className="py-12 text-center space-y-2">
+                  <div className="text-5xl">🛒</div>
+                  <div className="font-bold text-[#202820]">Your Panta Setu cart is empty</div>
+                  <p className="text-xs text-[#5C6B5C]">
+                    Add farm-direct crops from the marketplace search results to place an order.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {cart.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="text-3xl shrink-0">{item.emoji}</div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-sm text-[#202820] truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-[11px] text-[#5C6B5C] truncate">
+                            {item.farmerFull || item.farmerName} • ₹{item.price}/kg
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1.5">
+                            <button
+                              onClick={() => updateCartQty(item.id, item.qtyKg - 50)}
+                              className="p-1 rounded-lg bg-white border border-[#E2EBE0] cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="text-xs font-extrabold px-1.5">
+                              {item.qtyKg} kg
+                            </span>
+                            <button
+                              onClick={() => updateCartQty(item.id, item.qtyKg + 50)}
+                              className="p-1 rounded-lg bg-white border border-[#E2EBE0] cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 space-y-2">
+                        <div className="font-extrabold text-sm text-[#167A43]">
+                          ₹{Math.round(item.price * item.qtyKg).toLocaleString()}
+                        </div>
+                        <button
+                          onClick={() => removeFromCart(item.id)}
+                          className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
+                          title="Remove from cart"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {cart.length > 0 && (
+              <div className="pt-4 border-t border-[#E2EBE0] space-y-3 mt-4">
+                <div className="flex justify-between text-xs text-[#5C6B5C]">
+                  <span>Total Weight</span>
+                  <strong className="text-[#202820]">{cartTotalKg.toLocaleString()} kg</strong>
+                </div>
+                <div className="flex justify-between text-base">
+                  <span className="font-bold text-[#202820]">Subtotal</span>
+                  <strong className="text-xl text-[#167A43]">₹{cartSubtotal.toLocaleString()}</strong>
+                </div>
+
+                {!authUser && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                    Sign in with buyer credentials to confirm and pay for your order.
+                  </div>
+                )}
+
+                <button
+                  onClick={() => handleCartCheckout(true)}
+                  disabled={payingRzp}
+                  className="w-full py-3.5 rounded-2xl bg-[#0B4D25] hover:bg-[#167A43] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <CreditCard className="w-4 h-4 text-[#F4B942]" />
+                  {authUser
+                    ? `Proceed to Buy (${cart.length} items) via Razorpay`
+                    : 'Sign In to Checkout'}
+                </button>
+                <button
+                  onClick={() => handleCartCheckout(false)}
+                  disabled={payingRzp}
+                  className="w-full py-2.5 rounded-2xl bg-[#EAF6EE] hover:bg-[#d8efe0] text-[#167A43] font-bold text-xs cursor-pointer"
+                >
+                  Confirm Cart Order (Pay at Hub CC001)
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* BUYER ORDERS + 8-STEP TRACKING + RECEIVE & RATE */}
       {buyerTab === 'orders' && activeOrder && (

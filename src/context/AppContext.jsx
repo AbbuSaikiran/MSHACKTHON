@@ -36,6 +36,9 @@ export function AppProvider({ children }) {
   const [stage, setStage] = useState(saved?.stage || 'splash'); // 'splash' | 'language' | 'login' | 'otp' | 'role' | 'app'
   const [role, setRole] = useState(saved?.role || 'farmer'); // 'farmer' | 'buyer' | 'centre' | 'admin'
   const [phone, setPhone] = useState(saved?.phone || '98765 43210');
+  const [authUser, setAuthUser] = useState(saved?.authUser || null);
+  const [authToken, setAuthToken] = useState(saved?.authToken || null);
+  const [cart, setCart] = useState(saved?.cart || []);
 
   // Backend connection status ('checking' | 'connected' | 'offline')
   const [apiStatus, setApiStatus] = useState('checking');
@@ -123,6 +126,9 @@ export function AppProvider({ children }) {
           stage,
           role,
           phone,
+          authUser,
+          authToken,
+          cart,
           farmerCrops,
           orders,
           deliveries,
@@ -135,7 +141,7 @@ export function AppProvider({ children }) {
     } catch {
       // ignore storage quota errors
     }
-  }, [lang, googleLang, viewMode, stage, role, phone, farmerCrops, orders, deliveries, inventory, adminUsers, buyerRequirement, activeOrderId]);
+  }, [lang, googleLang, viewMode, stage, role, phone, authUser, authToken, cart, farmerCrops, orders, deliveries, inventory, adminUsers, buyerRequirement, activeOrderId]);
 
   const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
 
@@ -171,6 +177,71 @@ export function AppProvider({ children }) {
   ];
 
   // Auth Actions
+  const loginWithCredentials = async (identifier, password) => {
+    try {
+      const res = await api.loginWithCredentials(identifier, password);
+      setAuthUser(res.user);
+      setAuthToken(res.token);
+      setPhone(res.user.phone || phone);
+      setRole(res.user.role);
+      setStage('app');
+      setApiStatus('connected');
+      showToast(`Welcome back, ${res.user.name} (${res.user.role.toUpperCase()})!`);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Invalid credentials' };
+    }
+  };
+
+  const registerAccount = async (payload) => {
+    try {
+      const res = await api.registerAccount(payload);
+      setAuthUser(res.user);
+      setAuthToken(res.token);
+      setPhone(res.user.phone || phone);
+      setRole(res.user.role);
+      setStage('app');
+      setApiStatus('connected');
+      showToast(`Account created! Signed in as ${res.user.name}.`);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not create account' };
+    }
+  };
+
+  const logout = () => {
+    setAuthUser(null);
+    setAuthToken(null);
+    setStage('login');
+    showToast('Signed out of Panta Setu', 'info');
+  };
+
+  // Amazon-style Shopping Cart Actions
+  const addToCart = (item, qtyKg = 250) => {
+    setCart((prev) => {
+      const existing = prev.find((c) => c.id === item.id);
+      if (existing) {
+        return prev.map((c) =>
+          c.id === item.id ? { ...c, qtyKg: Math.min(item.quantity, c.qtyKg + qtyKg) } : c
+        );
+      }
+      return [...prev, { ...item, qtyKg: Math.min(item.quantity, qtyKg) }];
+    });
+    showToast(`Added ${qtyKg} kg ${item.name} to Cart`);
+  };
+
+  const updateCartQty = (id, qtyKg) => {
+    setCart((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, qtyKg: Math.max(50, Math.min(c.quantity, qtyKg)) } : c))
+    );
+  };
+
+  const removeFromCart = (id) => {
+    setCart((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  const clearCart = () => setCart([]);
+
   const sendLoginOtp = async (phoneNum) => {
     try {
       const res = await api.sendOtp(phoneNum);
@@ -185,8 +256,23 @@ export function AppProvider({ children }) {
 
   const verifyLoginOtp = async (phoneNum, otpStr) => {
     try {
-      await api.verifyOtp(phoneNum, otpStr);
+      const res = await api.verifyOtp(phoneNum, otpStr);
       setApiStatus('connected');
+      if (res.user) {
+        setAuthUser(res.user);
+        setAuthToken(res.token);
+        setRole(res.user.role);
+      } else {
+        setAuthUser({
+          id: 'USR-OTP',
+          name: 'Verified User',
+          phone: phoneNum,
+          email: `${phoneNum.replace(/\D/g, '')}@pantasetu.in`,
+          role,
+          location: 'Vijayawada',
+        });
+        setAuthToken(res.token);
+      }
       showToast('Mobile verified with backend!');
       return true;
     } catch (err) {
@@ -405,9 +491,21 @@ export function AppProvider({ children }) {
   };
 
   const switchRoleQuick = (nextRole) => {
+    if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
+    // Buyer Marketplace (Amazon-style results) is open for browsing; protected portals require valid credentials
+    if (nextRole !== 'buyer' && !authUser) {
+      setRole(nextRole);
+      setStage('login');
+      showToast(`Please sign in with ${nextRole.toUpperCase()} credentials to access this portal`, 'info');
+      return;
+    }
+    if (authUser && nextRole !== 'buyer' && authUser.role !== 'admin' && authUser.role !== nextRole) {
+      showToast(`Signed in as ${authUser.role.toUpperCase()} — sign in with ${nextRole.toUpperCase()} credentials to switch`, 'error');
+      setStage('login');
+      return;
+    }
     setRole(nextRole);
     setStage('app');
-    if (viewMode === 'screens' || viewMode === 'translate') setViewMode('responsive');
     showToast(`Switched to ${nextRole.toUpperCase()} portal`, 'info');
   };
 
@@ -444,6 +542,9 @@ export function AppProvider({ children }) {
     localStorage.removeItem(STORAGE_KEY);
     setLang('en');
     setGoogleLang('en');
+    setAuthUser(null);
+    setAuthToken(null);
+    setCart([]);
     setStage('splash');
     setRole('farmer');
     setFarmerTab('home');
@@ -490,6 +591,16 @@ export function AppProvider({ children }) {
         setRole,
         phone,
         setPhone,
+        authUser,
+        authToken,
+        loginWithCredentials,
+        registerAccount,
+        logout,
+        cart,
+        addToCart,
+        updateCartQty,
+        removeFromCart,
+        clearCart,
         sendLoginOtp,
         verifyLoginOtp,
         farmerTab,
