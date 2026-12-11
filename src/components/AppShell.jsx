@@ -28,6 +28,7 @@ import { AdminPortal } from './AdminPortal';
 import { ScreenExplorerBoard } from './ScreenExplorerBoard';
 import { GoogleTranslateWidget } from './GoogleTranslateWidget';
 import { FloatingVoiceNav } from './FloatingVoiceNav';
+import { PersistentLiveBar } from './PersistentLiveBar';
 import { TranslatePage } from '../pages/Translate';
 
 export function AppShell() {
@@ -388,6 +389,9 @@ export function AppShell() {
           )}
         </main>
       )}
+
+      {/* Persistent Cross-Page Live Speaking Session Bar */}
+      <PersistentLiveBar />
 
       {/* Cross-Device Voice Navigator */}
       <FloatingVoiceNav />

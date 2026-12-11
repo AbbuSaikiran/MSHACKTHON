@@ -267,8 +267,17 @@ app.post('/api/ai/live-turn', async (req, res) => {
   const baseline = analyzeMultilingualTurn({ transcript, mode, currentContext });
   const apiKey = process.env.GEMINI_API_KEY;
 
-  if (!hasRealKey(apiKey) || !transcript.trim()) {
-    return res.json({ ...baseline, engine: 'pretrained-hybrid-local' });
+  if (
+    !hasRealKey(apiKey) ||
+    !transcript.trim() ||
+    baseline.intent === 'confirm_pending' ||
+    baseline.intent === 'cancel_pending' ||
+    baseline.intent === 'show_products'
+  ) {
+    return res.json({
+      ...baseline,
+      engine: hasRealKey(apiKey) ? 'gemini-fast-intent' : 'pretrained-hybrid-local',
+    });
   }
 
   try {

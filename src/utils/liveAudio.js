@@ -260,3 +260,86 @@ export function startDeviceSpeechRecognition(
   rec.start();
   return rec;
 }
+
+export function startContinuousSpeechSession(
+  bcp47 = 'en-IN',
+  { onInterim, onFinal, onError, onStatusChange } = {}
+) {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    onError?.('Live device speech recognition not supported in this browser');
+    return null;
+  }
+
+  let active = true;
+  let rec = null;
+  let restartTimer = null;
+  let wakeLock = null;
+
+  if (navigator.wakeLock?.request) {
+    navigator.wakeLock.request('screen').then((wl) => {
+      wakeLock = wl;
+    }).catch(() => {});
+  }
+
+  const startLoop = () => {
+    if (!active) return;
+    rec = new SpeechRec();
+    rec.lang = bcp47;
+    rec.interimResults = true;
+    rec.continuous = true;
+
+    rec.onstart = () => onStatusChange?.(true);
+    rec.onresult = (event) => {
+      let interim = '';
+      let finalStr = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const txt = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalStr += txt;
+        else interim += txt;
+      }
+      if (interim) onInterim?.(interim);
+      if (finalStr.trim()) onFinal?.(finalStr.trim());
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        active = false;
+        onStatusChange?.(false);
+        onError?.(e.error);
+      }
+    };
+    rec.onend = () => {
+      if (active) {
+        restartTimer = setTimeout(startLoop, 280);
+      } else {
+        onStatusChange?.(false);
+      }
+    };
+
+    try {
+      rec.start();
+    } catch {
+      // ignore duplicate start
+    }
+  };
+
+  startLoop();
+
+  return {
+    stop: () => {
+      active = false;
+      if (restartTimer) clearTimeout(restartTimer);
+      try {
+        rec?.stop();
+      } catch {
+        // ignore
+      }
+      try {
+        wakeLock?.release?.();
+      } catch {
+        // ignore
+      }
+      onStatusChange?.(false);
+    },
+  };
+}

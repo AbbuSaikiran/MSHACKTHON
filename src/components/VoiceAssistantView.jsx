@@ -25,6 +25,7 @@ import {
   startDeviceSpeechRecognition,
 } from '../utils/liveAudio';
 import { connectGeminiLiveSession } from '../utils/geminiLiveClient';
+import { VoiceChatbot } from './VoiceChatbot';
 
 const VOICE_LANG_OPTIONS = [
   { code: 'te-IN', short: 'తెలుగు', label: 'Telugu' },
@@ -133,6 +134,7 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
   const presets = VOICE_PRESETS[mode] || VOICE_PRESETS.farmer;
   const multiSamples = MULTILINGUAL_SAMPLES[mode] || MULTILINGUAL_SAMPLES.farmer;
 
+  const [viewStyle, setViewStyle] = useState('chat'); // 'chat' | 'classic'
   const [phase, setPhase] = useState('idle'); // 'idle' | 'listening' | 'extracted'
   const [speechLang, setSpeechLang] = useState('te-IN');
   const [hybridVad, setHybridVad] = useState(true);
@@ -717,8 +719,35 @@ export function VoiceAssistantView({ mode = 'farmer', onComplete }) {
     );
   }
 
+  if (viewStyle === 'chat') {
+    return (
+      <div className="space-y-3 animate-fade-up">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2 px-1">
+          <div className="text-xs font-bold text-[#5C6B5C]">
+            Speak or type — AI shows live products & waits for your <strong className="text-[#167A43]">"Yes" / Confirm</strong> before uploading
+          </div>
+          <button
+            onClick={() => setViewStyle('classic')}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#E2EBE0] text-xs font-bold text-[#167A43] cursor-pointer shrink-0"
+          >
+            Classic Voice Form
+          </button>
+        </div>
+        <VoiceChatbot mode={mode} />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-xl mx-auto bg-white rounded-3xl border border-[#E2EBE0] shadow-sm p-5 sm:p-6 text-center space-y-5 animate-fade-up">
+      <div className="flex justify-end">
+        <button
+          onClick={() => setViewStyle('chat')}
+          className="px-3 py-1.5 rounded-xl bg-[#EAF6EE] text-[#167A43] text-xs font-bold cursor-pointer"
+        >
+          ← Back to AI Chatbot
+        </button>
+      </div>
       {/* Live AI Engine & Device Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F0F4EE]">
         <div className="flex flex-wrap items-center gap-1.5">

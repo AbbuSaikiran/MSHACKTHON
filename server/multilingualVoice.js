@@ -202,7 +202,72 @@ function buildRegeneratedReply({ langCode, intent, crop, quantity, price, locati
 
 export function analyzeMultilingualTurn({ transcript = '', mode = 'farmer', currentContext = {} }) {
   const detectedLanguage = detectLanguageProfile(transcript);
-  const lower = transcript.toLowerCase();
+  const lower = transcript.trim().toLowerCase();
+
+  // 0a. Voice Confirmation ("Yes", "Confirm", "Upload", "అవును", "हाँ") for pending chatbot requests
+  if (
+    /^(yes|yeah|yep|confirm|ok|okay|sure|proceed|approve|upload|do it|go ahead|అవును|సరే|నిర్ధారించు|हाँ|जी|कन्फर्म|ठीक है|ஆம்|சரி|ಹೌದು)[.!?\s]*$/i.test(
+      lower
+    ) ||
+    /(yes.*confirm|confirm.*upload|go with that|upload.*portal)/.test(lower)
+  ) {
+    return {
+      detectedLanguage,
+      intent: 'confirm_pending',
+      confidence: 0.99,
+      requiresConfirmation: false,
+      navigationTarget: null,
+      extracted: null,
+      regeneratedReply:
+        detectedLanguage.code === 'te'
+          ? 'అవును, నిర్ధారించబడింది! పోర్టల్‌లో అప్‌లోడ్ చేస్తున్నాను.'
+          : detectedLanguage.code === 'hi'
+          ? 'ठीक है, पुष्टि हो गई! मैं इसे वेबसाइट पोर्टल पर अपलोड कर रहा हूँ।'
+          : 'Confirmed! Uploading your request to the Panta Setu portal now.',
+    };
+  }
+
+  // 0b. Voice Cancellation ("No", "Cancel", "వద్దు", "नहीं")
+  if (/^(no|nope|cancel|stop|never mind|వద్దు|రద్దు|नहीं|बंद करो|வேண்டாம்|ಬೇಡ)[.!?\s]*$/i.test(lower)) {
+    return {
+      detectedLanguage,
+      intent: 'cancel_pending',
+      confidence: 0.98,
+      requiresConfirmation: false,
+      navigationTarget: null,
+      extracted: null,
+      regeneratedReply:
+        detectedLanguage.code === 'te'
+          ? 'సరే, ఈ అభ్యర్థనను రద్దు చేశాను.'
+          : detectedLanguage.code === 'hi'
+          ? 'ठीक है, मैंने यह अनुरोध रद्द कर दिया है।'
+          : 'Okay, I have cancelled that request.',
+    };
+  }
+
+  // 0c. Live App Status / Actual Products Query ("show products", "what is happening", "available tomatoes")
+  if (
+    /(actual product|available product|show product|list product|what.*happening|app status|market price|check price|available crop|show tomato|show onion|పంటలు చూపించు|ధర ఎంత|उत्पाद दिखाओ|बाजार भाव)/.test(
+      lower
+    ) &&
+    !/(sell|అమ్మ|बेच|विक्री)/.test(lower)
+  ) {
+    const matchedCrop = matchCropFromText(transcript);
+    return {
+      detectedLanguage,
+      intent: 'show_products',
+      confidence: 0.96,
+      requiresConfirmation: false,
+      navigationTarget: null,
+      extracted: { cropId: matchedCrop.id, cropName: matchedCrop.name },
+      regeneratedReply:
+        detectedLanguage.code === 'te'
+          ? 'ప్రస్తుతం యాప్‌లో అందుబాటులో ఉన్న తాజా పంటలు మరియు మార్కెట్ వివరాలను చూపిస్తున్నాను.'
+          : detectedLanguage.code === 'hi'
+          ? 'यहाँ ऐप में अभी उपलब्ध ताज़ा फसलें और लाइव मार्केट स्थिति है।'
+          : 'Here are the actual products and live activity happening right now in Panta Setu.',
+    };
+  }
 
   // Security & Governance Gate
   if (/(delete|remove|reset|clear all|cancel order|తొలగించు|रीसेट|हटाएं|நீக்கு|ಅಳಿಸು)/.test(lower)) {
