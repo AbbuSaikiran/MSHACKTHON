@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CropImage } from './CropImage';
+import { YoloQualityLab } from './YoloQualityLab';
 
 export function CollectionCentrePortal() {
   const { centreTab, setCentreTab, deliveries, verifyDelivery, inventory, dispatchInventory, orders } =
@@ -41,6 +42,7 @@ export function CollectionCentrePortal() {
             { id: 'home', label: 'Overview' },
             { id: 'receiving', label: `Receiving (${pendingCount})` },
             { id: 'inventory', label: 'Inventory' },
+            { id: 'quality', label: 'YOLO QC' },
             { id: 'orders', label: 'Dispatches' },
           ].map((tab) => (
             <button
@@ -167,6 +169,9 @@ export function CollectionCentrePortal() {
           </div>
         </>
       )}
+
+      {/* YOLO QUALITY CHECK FOR HUB */}
+      {centreTab === 'quality' && <YoloQualityLab />}
 
       {/* RECEIVING CROPS (#20) */}
       {centreTab === 'receiving' && (

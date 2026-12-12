@@ -475,6 +475,7 @@ export function BuyerPortal() {
                   <div className="flex items-start gap-3">
                     <CropImage
                       cropId={item.cropId}
+                      image={item.image}
                       emoji={item.emoji}
                       alt={item.name}
                       className="w-16 h-16 rounded-2xl border border-[#E2EBE0]"
@@ -675,6 +676,7 @@ export function BuyerPortal() {
                           <div className="relative w-full h-44 rounded-2xl overflow-hidden bg-[#F7F9F5] border border-[#E2EBE0]">
                             <CropImage
                               cropId={item.cropId}
+                              image={item.image}
                               emoji={item.emoji}
                               alt={`${item.name} (${item.grade || 'Grade A'})`}
                               className="w-full h-full"
@@ -1148,6 +1150,7 @@ export function BuyerPortal() {
                         <div className="flex items-center gap-3 min-w-0">
                           <CropImage
                             cropId={item.cropId}
+                            image={item.image}
                             emoji={item.emoji}
                             alt={item.name}
                             className="w-14 h-14 rounded-xl border border-[#E2EBE0]"

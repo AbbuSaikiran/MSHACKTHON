@@ -13,6 +13,7 @@ import {
   Mic,
   Monitor,
   Package,
+  ScanSearch,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -114,6 +115,7 @@ export function AppShell() {
           { id: 'home', label: t.home, icon: Home },
           { id: 'crops', label: t.myCrops, icon: Sprout },
           { id: 'voice', label: t.voice, icon: Mic, fab: true },
+          { id: 'quality', label: 'YOLO Test', icon: ScanSearch },
           { id: 'orders', label: t.orders, icon: ClipboardList },
           { id: 'profile', label: t.profile, icon: User },
         ],
@@ -140,6 +142,7 @@ export function AppShell() {
           { id: 'home', label: t.home, icon: Home },
           { id: 'receiving', label: t.receiving, icon: ClipboardList },
           { id: 'inventory', label: t.inventory, icon: Warehouse },
+          { id: 'quality', label: 'YOLO QC', icon: ScanSearch },
           { id: 'orders', label: 'Dispatch', icon: Package },
         ],
       };

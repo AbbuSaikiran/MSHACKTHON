@@ -1,0 +1,7 @@
+server/ml/weights/
+server/ml/dataset/
+server/ml/runs/
+server/ml/.ultralytics/
+server/ml/.tmp/
+server/data/db.json
+*.log

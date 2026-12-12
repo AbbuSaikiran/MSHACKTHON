@@ -247,10 +247,10 @@ export function analyzeMultilingualTurn({ transcript = '', mode = 'farmer', curr
 
   // 0c. Live App Status / Actual Products Query ("show products", "what is happening", "available tomatoes")
   if (
-    /(actual product|available product|show product|list product|what.*happening|app status|market price|check price|available crop|show tomato|show onion|పంటలు చూపించు|ధర ఎంత|उत्पाद दिखाओ|बाजार भाव)/.test(
+    /(actual product|available product|show product|list product|what.*happening|app status|market price|check price|price|rate|available crop|show tomato|show onion|పంటలు చూపించు|ధర|ఉत्पाद दिखाओ|बाजार भाव)/.test(
       lower
     ) &&
-    !/(sell|అమ్మ|बेच|विक्री)/.test(lower)
+    !/(sell|అమ్మ|बेच|विक्री|buy|need \d|ఖరీదు|కొన|చాహియే)/.test(lower)
   ) {
     const matchedCrop = matchCropFromText(transcript);
     return {

@@ -205,6 +205,7 @@ export function AdminPortal() {
               <div key={c.id} className="p-4 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] flex items-center gap-3">
                 <CropImage
                   cropId={c.cropId}
+                  image={c.image}
                   emoji={c.emoji}
                   alt={c.name}
                   className="w-12 h-12 rounded-xl border border-[#E2EBE0]"

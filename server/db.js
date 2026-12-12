@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createSeedDatabase } from './seedData.js';
@@ -7,11 +8,27 @@ import {
   loadAllFromMongo,
   resetMongoData,
   syncDataToMongo,
+  waitForMongoSync,
 } from './mongo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, 'data');
+const DEFAULT_DATA_DIR = path.join(__dirname, 'data');
+
+function resolveWritableDataDir() {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'panta-setu-data');
+  }
+  try {
+    fs.mkdirSync(DEFAULT_DATA_DIR, { recursive: true });
+    fs.accessSync(DEFAULT_DATA_DIR, fs.constants.W_OK);
+    return DEFAULT_DATA_DIR;
+  } catch {
+    return path.join(os.tmpdir(), 'panta-setu-data');
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
 const DB_PATH = path.join(DATA_DIR, 'db.json');
 
 function ensureDbFile() {
@@ -55,10 +72,12 @@ export function readDb() {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
-    if (!parsed.accounts || !parsed.translationHistory) {
+    if (!parsed.accounts || !parsed.translationHistory || !parsed.qualityTests) {
       const seed = createSeedDatabase();
       if (!parsed.accounts) parsed.accounts = seed.accounts;
       if (!parsed.translationHistory) parsed.translationHistory = seed.translationHistory;
+      if (!parsed.qualityTests) parsed.qualityTests = seed.qualityTests;
+      if (!parsed.cropImages) parsed.cropImages = seed.cropImages || [];
       writeDb(parsed);
     }
     return parsed;
@@ -78,10 +97,25 @@ export function writeDb(data) {
   return data;
 }
 
+export async function writeDbAsync(data) {
+  writeDb(data);
+  await waitForMongoSync();
+  return data;
+}
+
 export function resetDb() {
   const seed = createSeedDatabase();
   fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
   resetMongoData().catch((err) => {
+    console.error('[MongoDB Reset Error]', err?.message || err);
+  });
+  return seed;
+}
+
+export async function resetDbAsync() {
+  const seed = createSeedDatabase();
+  fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
+  await resetMongoData().catch((err) => {
     console.error('[MongoDB Reset Error]', err?.message || err);
   });
   return seed;

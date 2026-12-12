@@ -57,6 +57,7 @@ export function AppProvider({ children }) {
   const [deliveries, setDeliveries] = useState(saved?.deliveries || INITIAL_CENTRE_DELIVERIES);
   const [inventory, setInventory] = useState(saved?.inventory || INITIAL_CENTRE_INVENTORY);
   const [adminUsers, setAdminUsers] = useState(saved?.adminUsers || INITIAL_ADMIN_USERS);
+  const [qualityTests, setQualityTests] = useState([]);
 
   // Buyer flow state
   const [buyerRequirement, setBuyerRequirement] = useState(
@@ -98,6 +99,7 @@ export function AppProvider({ children }) {
       setDeliveries(data.deliveries || INITIAL_CENTRE_DELIVERIES);
       setInventory(data.inventory || INITIAL_CENTRE_INVENTORY);
       setAdminUsers(data.adminUsers || INITIAL_ADMIN_USERS);
+      if (data.qualityTests) setQualityTests(data.qualityTests);
       setApiStatus('connected');
       try {
         const liveInfo = await api.liveStatus();
@@ -163,7 +165,7 @@ export function AppProvider({ children }) {
         teName: c.teName,
         emoji: c.emoji,
         category: c.category,
-        farmerName: 'Ramesh (You)',
+        farmerName: c.farmerName || 'Ramesh Garu',
         farmerFull: c.farmerName || 'Ramesh Garu',
         location: c.location,
         distanceKm: c.distanceKm || 8,
@@ -172,6 +174,7 @@ export function AppProvider({ children }) {
         rating: 4.9,
         verified: true,
         grade: c.grade || 'Grade A',
+        image: c.image || null,
       })),
     ...marketplaceSupply,
   ];
@@ -558,6 +561,21 @@ export function AppProvider({ children }) {
     showToast(`Voice Nav → ${target.label || `${nextRole} ${target.tab || ''}`}`);
   };
 
+  // YOLO Produce Quality Inspection + MongoDB Photo Upload
+  const runYoloQualityTest = async (payload) => {
+    const res = await api.runYoloQualityTest({
+      farmerName: authUser?.name || 'Ramesh Garu',
+      location: authUser?.location || 'Vijayawada',
+      ...payload,
+    });
+    if (res.qualityTests) setQualityTests(res.qualityTests);
+    else if (res.report) setQualityTests((prev) => [res.report, ...prev]);
+    showToast(
+      `YOLO11 Verified: ${res.report.primaryCropName} • ${res.report.assignedGrade} (${res.report.freshnessScore}% fresh)`
+    );
+    return res.report;
+  };
+
   const resetDemoData = async () => {
     localStorage.removeItem(STORAGE_KEY);
     setLang('en');
@@ -579,6 +597,7 @@ export function AppProvider({ children }) {
       setDeliveries(res.deliveries);
       setInventory(res.inventory);
       setAdminUsers(res.adminUsers);
+      if (res.qualityTests) setQualityTests(res.qualityTests);
       setApiStatus('connected');
       showToast('Backend database restored to defaults', 'info');
     } catch {
@@ -655,6 +674,8 @@ export function AppProvider({ children }) {
         activeOrderId,
         setActiveOrderId,
         allMarketplaceSupply,
+        qualityTests,
+        runYoloQualityTest,
         switchRoleQuick,
         navigateByVoice,
         resetDemoData,

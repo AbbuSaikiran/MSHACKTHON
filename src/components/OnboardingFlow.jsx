@@ -159,7 +159,7 @@ export function OnboardingFlow() {
               {/* Feature Pills */}
               <div className="flex flex-wrap gap-2 mt-4">
                 {[
-                  { icon: Mic, label: lang === 'en' ? '12-Language Voice AI' : 'AI వాయిస్ (తెలుగు)' },
+                  { icon: Mic, label: lang === 'en' ? 'Multilingual Voice AI' : 'AI వాయిస్ (తెలుగు)' },
                   { icon: Sprout, label: lang === 'en' ? 'Direct Farm-to-Buyer' : 'నేరుగా కొనుగోలు' },
                   { icon: TrendingUp, label: lang === 'en' ? 'Live Mandi Pricing' : 'న్యాయమైన ధర' },
                 ].map((pill) => (
@@ -259,7 +259,7 @@ export function OnboardingFlow() {
                       <div className="text-[10px] text-emerald-100/80">Middlemen</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/5">
-                      <div className="text-base font-extrabold text-white">12</div>
+                      <div className="text-base font-extrabold text-white">10+</div>
                       <div className="text-[10px] text-emerald-100/80">Languages</div>
                     </div>
                   </div>

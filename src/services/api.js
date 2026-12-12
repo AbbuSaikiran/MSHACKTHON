@@ -85,5 +85,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  uploadCropImage: (payload) =>
+    request('/api/images/upload', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listCropImages: () => request('/api/images'),
+  yoloStatus: () => request('/api/ai/yolo-status'),
+  runYoloQualityTest: (payload) =>
+    request('/api/ai/yolo-test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   resetDemo: () => request('/api/demo/reset', { method: 'POST' }),
 };

@@ -384,21 +384,33 @@ export function LiveVoiceProvider({ children }) {
       return;
     }
 
-    if (aiRes?.intent === 'show_products') {
+    const lowerText = effectiveText.toLowerCase();
+    const isQueryIntent =
+      aiRes?.intent === 'show_products' ||
+      (!aiRes &&
+        /(price|rate|available|show|product|what.*happening|tomato|onion|potato|chilli|mango|rice|status)/i.test(
+          lowerText
+        ) &&
+        !/(sell|kg|tonne|ton|buy|want to|need \d)/i.test(lowerText));
+
+    if (isQueryIntent) {
       const liveSummary = `Live in App: ${ctx.farmerCrops.length} farmer listings, ${ctx.allMarketplaceSupply.length} marketplace lots, ${ctx.orders.length} active orders, ${ctx.inventory.reduce((s, i) => s + i.quantity, 0).toLocaleString()} kg in Hub CC001.`;
-      const reply = `${aiRes.regeneratedReply} ${liveSummary}`;
+      const reply = `${aiRes?.regeneratedReply || 'Here are the current live produce prices and products in Panta Setu.'} ${liveSummary}`;
       setMessages((prev) => [
         ...prev,
         {
           id: `ai-${Date.now()}`,
           sender: 'ai',
           text: reply,
-          langNative: aiRes.detectedLanguage?.native || 'Live Marketplace',
+          langNative: aiRes?.detectedLanguage?.native || 'Live Marketplace',
           products: ctx.allMarketplaceSupply.slice(0, 4),
           navButton: { role: 'buyer', tab: 'search', flowStep: 'browse', label: 'Open Full Marketplace' },
         },
       ]);
-      speakIfEnabled(aiRes.regeneratedReply, aiRes.detectedLanguage?.bcp47);
+      speakIfEnabled(
+        aiRes?.regeneratedReply || 'Here are the live crop prices and available products.',
+        aiRes?.detectedLanguage?.bcp47
+      );
       return;
     }
 

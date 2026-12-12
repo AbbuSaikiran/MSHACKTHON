@@ -165,7 +165,7 @@ def main():
     model = YOLO(base)
     results = model.train(
         data=str(yaml_path),
-        epochs=15,
+        epochs=12,
         imgsz=320,
         batch=16,
         device='cpu',
@@ -187,7 +187,7 @@ def main():
         'modelName': 'PantaSetu-YOLO11n-Produce',
         'architecture': 'YOLO11n (Ultralytics)',
         'classes': CLASSES,
-        'epochs': 15,
+        'epochs': 12,
         'imgsz': 320,
         'trainSamples': 96,
         'valSamples': 24,

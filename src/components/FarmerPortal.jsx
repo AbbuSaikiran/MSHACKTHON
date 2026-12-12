@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  Camera,
   CheckCircle2,
   ClipboardList,
+  Database,
   Edit3,
   Globe,
   IndianRupee,
@@ -10,7 +13,10 @@ import {
   PauseCircle,
   PlayCircle,
   Plus,
+  RefreshCw,
   RotateCcw,
+  ScanSearch,
+  Sparkles,
   Sprout,
   Sun,
   Trash2,
@@ -20,8 +26,10 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BUYER_DEMAND_NEAR_FARMER, CROP_CATALOG } from '../data/mockData';
+import { api } from '../services/api';
 import { VoiceAssistantView } from './VoiceAssistantView';
 import { CropImage } from './CropImage';
+import { YoloQualityLab } from './YoloQualityLab';
 import { SUPPORTED_LANGUAGES } from './GoogleTranslateWidget';
 
 export function FarmerPortal() {
@@ -41,6 +49,8 @@ export function FarmerPortal() {
     resetDemoData,
     phone,
     authUser,
+    runYoloQualityTest,
+    showToast,
   } = useApp();
 
   const farmerDisplayName = authUser?.name || 'Ramesh Garu';
@@ -56,13 +66,97 @@ export function FarmerPortal() {
   const [orderFilter, setOrderFilter] = useState('Pending');
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCrop, setEditingCrop] = useState(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [testingYoloModal, setTestingYoloModal] = useState(false);
+  const [mongoImages, setMongoImages] = useState([]);
   const [newCropForm, setNewCropForm] = useState({
     cropId: 'tomato',
     quantity: 500,
     price: 18,
     location: farmerLocation,
     harvestDate: '12 Nov 2026',
+    grade: 'Grade A',
+    image: '',
   });
+  const modalPhotoRef = useRef(null);
+
+  const loadMongoGallery = async () => {
+    try {
+      const res = await api.listCropImages();
+      if (res?.images) setMongoImages(res.images);
+    } catch {
+      // ignore offline
+    }
+  };
+
+  useEffect(() => {
+    if (showAddModal) loadMongoGallery();
+  }, [showAddModal]);
+
+  const handleModalPhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setUploadingPhoto(true);
+      try {
+        const res = await api.uploadCropImage({
+          imageBase64: reader.result,
+          mimeType: file.type,
+          cropId: newCropForm.cropId,
+          cropName: CROP_CATALOG.find((c) => c.id === newCropForm.cropId)?.name || 'Crop Photo',
+          uploadedBy: farmerDisplayName,
+        });
+        setNewCropForm((prev) => ({ ...prev, image: res.url }));
+        showToast('Photo saved directly to MongoDB!');
+        loadMongoGallery();
+      } catch (err) {
+        showToast(err?.message || 'Photo upload failed', 'error');
+      } finally {
+        setUploadingPhoto(false);
+        e.target.value = '';
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRunYoloInModal = async () => {
+    setTestingYoloModal(true);
+    try {
+      let report;
+      if (newCropForm.image && newCropForm.image.startsWith('/api/images/')) {
+        const resp = await fetch(newCropForm.image);
+        const blob = await resp.blob();
+        const base64 = await new Promise((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.readAsDataURL(blob);
+        });
+        report = await runYoloQualityTest({
+          imageBase64: base64,
+          mimeType: blob.type || 'image/jpeg',
+          cropHint: newCropForm.cropId,
+          imageUrl: newCropForm.image,
+        });
+      } else {
+        report = await runYoloQualityTest({
+          sampleCropId: newCropForm.cropId,
+          cropHint: newCropForm.cropId,
+        });
+      }
+      setNewCropForm((prev) => ({
+        ...prev,
+        cropId: report.primaryCropId || prev.cropId,
+        grade: report.assignedGrade || prev.grade,
+        price: report.suggestedPricePerKg || prev.price,
+        image: prev.image || report.imageUrl,
+      }));
+    } catch (err) {
+      showToast(err?.message || 'YOLO quality check failed', 'error');
+    } finally {
+      setTestingYoloModal(false);
+    }
+  };
 
   const pendingOrdersCount = orders.filter((o) => o.status === 'Pending').length;
   const activeCropsCount = farmerCrops.filter((c) => c.status === 'Active').length;
@@ -84,6 +178,8 @@ export function FarmerPortal() {
       price: Number(newCropForm.price),
       location: newCropForm.location,
       harvestDate: newCropForm.harvestDate,
+      grade: newCropForm.grade || 'Grade A',
+      image: newCropForm.image || null,
     });
     setShowAddModal(false);
     setFarmerTab('crops');
@@ -111,6 +207,13 @@ export function FarmerPortal() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                onClick={() => setFarmerTab('quality')}
+                className="px-4 py-3 rounded-2xl bg-[#F7F9F5] hover:bg-[#EAF6EE] border border-[#E2EBE0] text-[#167A43] font-bold text-xs sm:text-sm flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <ScanSearch className="w-4 h-4" />
+                YOLO Quality Test
+              </button>
               <button
                 onClick={() => setFarmerTab('voice')}
                 className="px-4 py-3 rounded-2xl bg-[#EAF6EE] hover:bg-[#d8efe0] text-[#167A43] font-bold text-xs sm:text-sm flex items-center gap-1.5 transition cursor-pointer"
@@ -311,6 +414,7 @@ export function FarmerPortal() {
                   <div className="flex items-center gap-3">
                     <CropImage
                       cropId={crop.cropId}
+                      image={crop.image}
                       emoji={crop.emoji}
                       alt={crop.name}
                       className="w-14 h-14 rounded-2xl border border-[#E2EBE0]"
@@ -323,7 +427,7 @@ export function FarmerPortal() {
                         {crop.quantity} {crop.unit} • ₹{crop.price}/{crop.unit}
                       </p>
                       <p className="text-[11px] text-[#5C6B5C] mt-0.5">
-                        {crop.location} • Harvest: {crop.harvestDate}
+                        {crop.location} • {crop.grade || 'Grade A'} • {crop.harvestDate}
                       </p>
                     </div>
                   </div>
@@ -382,6 +486,24 @@ export function FarmerPortal() {
 
       {/* AI VOICE ASSISTANT */}
       {farmerTab === 'voice' && <VoiceAssistantView mode="farmer" />}
+
+      {/* YOLO11 QUALITY TESTING LAB */}
+      {farmerTab === 'quality' && (
+        <YoloQualityLab
+          onApplyToListing={(report) => {
+            setNewCropForm({
+              cropId: report.primaryCropId || 'tomato',
+              quantity: 500,
+              price: report.suggestedPricePerKg || 18,
+              location: farmerLocation,
+              harvestDate: '12 Nov 2026',
+              grade: report.assignedGrade || 'Grade A',
+              image: report.imageUrl || '',
+            });
+            setShowAddModal(true);
+          }}
+        />
+      )}
 
       {/* FARMER ORDERS */}
       {farmerTab === 'orders' && (
@@ -531,91 +653,216 @@ export function FarmerPortal() {
         </div>
       )}
 
-      {/* ADD CROP MODAL */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <form
-            onSubmit={handleManualAdd}
-            className="w-full max-w-md bg-white rounded-3xl p-6 space-y-4 shadow-2xl animate-fade-up"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-lg text-[#202820]">Add Crop Listing</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="w-8 h-8 rounded-full bg-[#F7F9F5] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[#5C6B5C]">Select Crop</label>
-                <select
-                  value={newCropForm.cropId}
-                  onChange={(e) => {
-                    const c = CROP_CATALOG.find((item) => item.id === e.target.value);
-                    setNewCropForm({
-                      ...newCropForm,
-                      cropId: e.target.value,
-                      price: c ? c.avgPrice : newCropForm.price,
-                    });
-                  }}
-                  className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
-                >
-                  {CROP_CATALOG.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.emoji} {c.name} ({c.teName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#5C6B5C]">Quantity (kg)</label>
-                  <input
-                    type="number"
-                    required
-                    min="10"
-                    value={newCropForm.quantity}
-                    onChange={(e) => setNewCropForm({ ...newCropForm, quantity: e.target.value })}
-                    className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#5C6B5C]">Expected Price (₹/kg)</label>
-                  <input
-                    type="number"
-                    required
-                    min="1"
-                    value={newCropForm.price}
-                    onChange={(e) => setNewCropForm({ ...newCropForm, price: e.target.value })}
-                    className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-[#5C6B5C]">Farm Location</label>
-                <input
-                  type="text"
-                  required
-                  value={newCropForm.location}
-                  onChange={(e) => setNewCropForm({ ...newCropForm, location: e.target.value })}
-                  className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm cursor-pointer"
+      {/* ADD CROP MODAL (Portaled + MongoDB Photo Upload + YOLO Auto-Grading) */}
+      {showAddModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={handleManualAdd}
+              className="w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-3xl p-6 space-y-4 shadow-2xl"
             >
-              Publish Crop Listing
-            </button>
-          </form>
-        </div>
-      )}
+              <div className="flex items-center justify-between">
+                <h3 className="font-extrabold text-lg text-[#202820]">Add Crop Listing</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="w-8 h-8 rounded-full bg-[#F7F9F5] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Photo Upload + Easy MongoDB Image Retrieval */}
+              <div className="p-3.5 rounded-2xl bg-[#F7F9F5] border border-[#E2EBE0] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#202820] flex items-center gap-1.5">
+                    <Camera className="w-4 h-4 text-[#167A43]" />
+                    Product Photo (Saved in MongoDB)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRunYoloInModal}
+                    disabled={testingYoloModal}
+                    className="px-2.5 py-1 rounded-xl bg-[#0B4D25] hover:bg-[#167A43] text-[#F4B942] text-[11px] font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  >
+                    {testingYoloModal ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3" />
+                    )}
+                    {testingYoloModal ? 'Testing...' : 'YOLO Quality Check'}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <CropImage
+                    cropId={newCropForm.cropId}
+                    image={newCropForm.image || null}
+                    alt="Preview crop"
+                    className="w-20 h-20 rounded-2xl border border-[#E2EBE0]"
+                  />
+                  <div className="flex-1 space-y-2">
+                    <input
+                      ref={modalPhotoRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleModalPhotoUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingPhoto}
+                      onClick={() => modalPhotoRef.current?.click()}
+                      className="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#EAF6EE] border border-[#39A96B]/50 text-[#167A43] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      {uploadingPhoto ? 'Saving to MongoDB...' : 'Upload / Camera Photo'}
+                    </button>
+                    {newCropForm.image ? (
+                      <div className="text-[10px] font-bold text-[#167A43] truncate">
+                        ✓ Saved in MongoDB: {newCropForm.image}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-[#5C6B5C]">
+                        Or auto-uses verified {newCropForm.cropId} photo if left default
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-[#E2EBE0]">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[10px] font-extrabold text-[#5C6B5C] uppercase flex items-center gap-1">
+                      <Database className="w-3 h-3 text-[#167A43]" />
+                      Easy Pick from MongoDB ({mongoImages.length})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadMongoGallery}
+                      className="text-[10px] font-bold text-[#167A43] hover:underline cursor-pointer"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                  {mongoImages.length > 0 ? (
+                    <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                      {mongoImages.map((imgDoc) => (
+                        <button
+                          key={imgDoc.id}
+                          type="button"
+                          onClick={() =>
+                            setNewCropForm((prev) => ({
+                              ...prev,
+                              image: imgDoc.url,
+                            }))
+                          }
+                          className={`shrink-0 w-12 h-12 rounded-xl overflow-hidden border-2 cursor-pointer ${
+                            newCropForm.image === imgDoc.url
+                              ? 'border-[#167A43] ring-2 ring-[#39A96B]/40'
+                              : 'border-[#E2EBE0]'
+                          }`}
+                          title={`Select ${imgDoc.cropName} from MongoDB`}
+                        >
+                          <img
+                            src={imgDoc.url}
+                            alt={imgDoc.cropName}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[#5C6B5C]">
+                      Upload a photo above to store it in MongoDB for 1-click reuse.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#5C6B5C]">Select Crop</label>
+                    <select
+                      value={newCropForm.cropId}
+                      onChange={(e) => {
+                        const c = CROP_CATALOG.find((item) => item.id === e.target.value);
+                        setNewCropForm({
+                          ...newCropForm,
+                          cropId: e.target.value,
+                          price: c ? c.avgPrice : newCropForm.price,
+                        });
+                      }}
+                      className="w-full mt-1 px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
+                    >
+                      {CROP_CATALOG.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.emoji} {c.name} ({c.teName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-[#5C6B5C]">Quality Grade</label>
+                    <select
+                      value={newCropForm.grade}
+                      onChange={(e) => setNewCropForm({ ...newCropForm, grade: e.target.value })}
+                      className="w-full mt-1 px-3 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
+                    >
+                      <option value="Export">Export (YOLO Top)</option>
+                      <option value="Grade A">Grade A</option>
+                      <option value="Grade B">Grade B</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#5C6B5C]">Quantity (kg)</label>
+                    <input
+                      type="number"
+                      required
+                      min="10"
+                      value={newCropForm.quantity}
+                      onChange={(e) => setNewCropForm({ ...newCropForm, quantity: e.target.value })}
+                      className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-[#5C6B5C]">Expected Price (₹/kg)</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={newCropForm.price}
+                      onChange={(e) => setNewCropForm({ ...newCropForm, price: e.target.value })}
+                      className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[#5C6B5C]">Farm Location</label>
+                  <input
+                    type="text"
+                    required
+                    value={newCropForm.location}
+                    onChange={(e) => setNewCropForm({ ...newCropForm, location: e.target.value })}
+                    className="w-full mt-1 px-3.5 py-2.5 rounded-xl bg-[#F7F9F5] border border-[#E2EBE0] text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-2xl bg-[#167A43] hover:bg-[#0B4D25] text-white font-bold text-sm cursor-pointer"
+              >
+                Publish Crop Listing
+              </button>
+            </form>
+          </div>,
+          document.body
+        )}
 
       {/* EDIT CROP MODAL */}
       {editingCrop && (

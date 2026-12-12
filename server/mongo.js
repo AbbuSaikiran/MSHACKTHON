@@ -1,5 +1,11 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { MongoClient } from 'mongodb';
 import { CROP_CATALOG, createSeedDatabase } from './seedData.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const COLLECTION_SPECS = [
   {
@@ -90,6 +96,25 @@ const COLLECTION_SPECS = [
       { key: { category: 1 } },
     ],
   },
+  {
+    name: 'quality_tests',
+    seedKey: 'qualityTests',
+    required: ['id', 'cropId', 'assignedGrade', 'freshnessScore'],
+    indexes: [
+      { key: { id: 1 }, unique: true },
+      { key: { cropId: 1 } },
+      { key: { assignedGrade: 1 } },
+    ],
+  },
+  {
+    name: 'crop_images',
+    seedKey: null,
+    required: ['id', 'cropId', 'mimeType', 'base64Data'],
+    indexes: [
+      { key: { id: 1 }, unique: true },
+      { key: { cropId: 1 } },
+    ],
+  },
 ];
 
 let client = null;
@@ -108,6 +133,29 @@ function buildValidator(requiredFields) {
 function getSeedDocsForSpec(spec, seedData) {
   if (spec.name === 'crop_catalog') {
     return CROP_CATALOG.map((item) => ({ ...item }));
+  }
+  if (spec.name === 'crop_images') {
+    const starterIds = ['tomato', 'onion', 'mango'];
+    const docs = [];
+    for (const cropId of starterIds) {
+      const filePath = path.join(__dirname, '..', 'public', 'images', 'crops', `${cropId}.jpg`);
+      if (fs.existsSync(filePath)) {
+        const buf = fs.readFileSync(filePath);
+        const cat = CROP_CATALOG.find((c) => c.id === cropId);
+        docs.push({
+          id: `img-seed-${cropId}`,
+          cropId,
+          cropName: cat?.name || cropId,
+          mimeType: 'image/jpeg',
+          base64Data: buf.toString('base64'),
+          sizeBytes: buf.length,
+          uploadedBy: 'Hub CC001',
+          createdAt: 'Verified Sample',
+          createdAtIso: new Date().toISOString(),
+        });
+      }
+    }
+    return docs;
   }
   return Array.isArray(seedData[spec.seedKey]) ? seedData[spec.seedKey] : [];
 }
@@ -168,6 +216,10 @@ export async function connectMongo() {
   dbInstance = client.db(dbName);
   await ensureMongoSchemaAndSeed(dbInstance);
   return dbInstance;
+}
+
+export function waitForMongoSync() {
+  return syncChain;
 }
 
 export async function closeMongo() {
@@ -263,4 +315,34 @@ export async function getMongoSummary() {
     dbName: dbInstance.databaseName,
     collections,
   };
+}
+
+/**
+ * Saves an uploaded farmer product image directly inside MongoDB (`crop_images`).
+ */
+export async function saveImageToMongo(doc) {
+  if (!dbInstance) return false;
+  await dbInstance.collection('crop_images').insertOne({ ...doc });
+  return true;
+}
+
+/**
+ * Retrieves one binary-ready image document by id from MongoDB (`crop_images`).
+ */
+export async function getImageFromMongo(id) {
+  if (!dbInstance) return null;
+  return dbInstance.collection('crop_images').findOne({ id }, { projection: { _id: 0 } });
+}
+
+/**
+ * Lists recent uploaded product image metadata from MongoDB (`crop_images`).
+ */
+export async function listImagesFromMongo(limit = 24) {
+  if (!dbInstance) return null;
+  return dbInstance
+    .collection('crop_images')
+    .find({}, { projection: { _id: 0, base64Data: 0 } })
+    .sort({ createdAtIso: -1 })
+    .limit(limit)
+    .toArray();
 }

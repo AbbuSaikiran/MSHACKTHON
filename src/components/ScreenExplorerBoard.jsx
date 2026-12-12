@@ -356,7 +356,7 @@ export function ScreenExplorerBoard() {
             { icon: Mic, text: 'AI Voice (Telugu + English)' },
             { icon: CheckCircle2, text: 'Supply-Demand Matching' },
             { icon: Building2, text: 'Collection Centre Traceability' },
-            { icon: ShieldCheck, text: 'Zero-Backend Frontend Prototype' },
+            { icon: ShieldCheck, text: 'MongoDB + YOLO11 + Gemini Stack' },
           ].map((f) => (
             <span
               key={f.text}
